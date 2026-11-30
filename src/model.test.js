@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountBalance, accountPendingAmount, cashFlowPeriods, categoryTotals, chartScale, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
+import { accountBalance, accountPendingAmount, cashFlowPeriods, categoryTotals, chartScale, compareTransactionsByRecency, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
 
 const accounts = [{ id: "a", initialBalance: 100 }, { id: "b", initialBalance: 20 }];
 const transactions = [
@@ -28,6 +28,16 @@ test("filtra i movimenti per mese o per intervallo inclusivo di date", () => {
   assert.deepEqual(filterTransactionsByPeriod(transactions, { from: "2026-11-03", to: "2026-11-04" }).map((item) => item.id), ["2", "3", "4"]);
 });
 
+test("ordina i movimenti per data e poi per orario di creazione decrescente", () => {
+  const rows = [
+    { id: "ieri", date: "2026-11-29", createdAt: { seconds: 999 } },
+    { id: "oggi-prima", date: "2026-11-30", createdAt: { seconds: 100, nanoseconds: 0 } },
+    { id: "oggi-ultima", date: "2026-11-30", createdAt: { seconds: 101, nanoseconds: 0 } },
+    { id: "storico", date: "2026-11-30" }
+  ];
+  assert.deepEqual(rows.sort(compareTransactionsByRecency).map((item) => item.id), ["oggi-ultima", "oggi-prima", "storico", "ieri"]);
+});
+
 test("aggrega entrate e uscite per anno o per giorno escludendo i trasferimenti", () => {
   const annual = cashFlowPeriods(transactions, "2026");
   assert.deepEqual(annual[9], { key: "2026-10", label: "Ott", income: 0, expenses: 5 });
@@ -43,8 +53,13 @@ test("aggrega entrate e uscite per anno o per giorno escludendo i trasferimenti"
 test("duplica un movimento senza gli identificativi e i metadati di origine", () => {
   const original = { id: "original", accountId: "a", date: "2026-11-29", amount: -30, source: "wallet-csv", sourceId: "csv-row", importId: "import-1", createdAt: 1, updatedAt: 2 };
   const copy = duplicateTransaction(original);
-  assert.deepEqual(copy, { accountId: "a", date: today(), amount: -30, source: "manual", sourceId: "" });
+  assert.deepEqual(copy, { accountId: "a", date: today(), amount: -30, isTransfer: false, source: "manual", sourceId: "" });
   assert.equal(original.id, "original");
+});
+
+test("la duplicazione di un trasferimento storico crea un movimento manuale ordinario", () => {
+  const copy = duplicateTransaction({ id: "legacy-transfer", isTransfer: true, source: "wallet-csv", sourceId: "csv-row" });
+  assert.equal(copy.isTransfer, false);
 });
 
 test("crea un trasferimento collegato con importi opposti", () => {

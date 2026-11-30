@@ -34,6 +34,19 @@ export const paymentTypeLabels = {
   web_payment: "Pagamento web"
 };
 export const paymentTypeLabel = (value) => paymentTypeLabels[String(value || "")] || String(value || "");
+const timestampValue = (value) => {
+  if (!value) return 0;
+  if (typeof value.toMillis === "function") return value.toMillis();
+  if (typeof value.seconds === "number") return value.seconds * 1000 + Number(value.nanoseconds || 0) / 1000000;
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "number") return value;
+  return Date.parse(value) || 0;
+};
+export function compareTransactionsByRecency(a, b) {
+  return String(b.date || "").localeCompare(String(a.date || ""))
+    || timestampValue(b.createdAt || b.updatedAt) - timestampValue(a.createdAt || a.updatedAt)
+    || String(b.id || "").localeCompare(String(a.id || ""));
+}
 export function chartScale(value, intervals = 4) {
   const maximum = Math.max(Number(value) || 0, 1);
   const rawStep = maximum / intervals;
@@ -51,7 +64,7 @@ export const dateLabel = (value) => {
 };
 export function duplicateTransaction(transaction) {
   const { id, createdAt, updatedAt, importId, sourceId, ...copy } = transaction;
-  return { ...copy, date: today(), source: "manual", sourceId: "" };
+  return { ...copy, date: today(), isTransfer: false, source: "manual", sourceId: "" };
 }
 export const today = () => {
   const date = new Date();
@@ -171,7 +184,7 @@ export const isInvestmentTransaction = (transaction) => Boolean(investmentMoveme
 export function investmentTransactionsForAccount(accountId, transactions) {
   return transactions
     .filter((item) => item.accountId === accountId && investmentMovementType(item))
-    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || String(b.id || "").localeCompare(String(a.id || "")));
+    .sort(compareTransactionsByRecency);
 }
 
 export function filterInvestmentTransactions(transactions, { type = "", product = "" } = {}) {
