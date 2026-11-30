@@ -112,7 +112,7 @@ export default function PwaUpdatePrompt({ blocked = false }) {
   if (!waitingWorker || dismissed) return null;
   return <>
     {busy && <div className="update-blocking-loader" role="status"><strong>Aggiornamento dell'app in corso…</strong></div>}
-    <aside className="update-prompt" role="status" aria-live="polite" aria-label="Aggiornamento disponibile">
+    <section className="update-prompt" role="status" aria-live="polite" aria-label="Aggiornamento disponibile">
       <div>
         <strong>Nuova versione disponibile</strong>
         <span>{blocked ? "Concludi o annulla le modifiche aperte prima di aggiornare." : "Aggiorna l'app per utilizzare l'ultima versione."}</span>
@@ -122,6 +122,6 @@ export default function PwaUpdatePrompt({ blocked = false }) {
         <button type="button" className="ghost" disabled={busy} onClick={() => setDismissed(true)}>Più tardi</button>
         <button type="button" className="primary" disabled={blocked || busy} onClick={activateUpdate}>Aggiorna ora</button>
       </div>
-    </aside>
+    </section>
   </>;
 }
