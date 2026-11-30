@@ -34,8 +34,26 @@ export function saveTransaction(uid, transaction) {
   return setDoc(doc(db, "users", uid, "financeTransactions", id), { ...data, updatedAt: serverTimestamp(), createdAt: data.createdAt || serverTimestamp() }, { merge: true });
 }
 
+export function saveAccountTransfer(uid, transactions) {
+  const batch = writeBatch(db);
+  for (const transaction of transactions) {
+    const { id, ...data } = transaction;
+    batch.set(doc(db, "users", uid, "financeTransactions", id), {
+      ...data,
+      updatedAt: serverTimestamp(),
+      createdAt: data.createdAt || serverTimestamp()
+    }, { merge: true });
+  }
+  return batch.commit();
+}
+
 export const removeAccount = (uid, id) => deleteDoc(doc(db, "users", uid, "financeAccounts", id));
 export const removeTransaction = (uid, id) => deleteDoc(doc(db, "users", uid, "financeTransactions", id));
+export function removeTransactions(uid, ids) {
+  const batch = writeBatch(db);
+  ids.forEach((id) => batch.delete(doc(db, "users", uid, "financeTransactions", id)));
+  return batch.commit();
+}
 
 export function saveSchedule(uid, schedule) {
   const id = schedule.id;

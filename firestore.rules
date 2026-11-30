@@ -28,7 +28,7 @@ service cloud.firestore {
 
     function validTransaction() {
       let data = request.resource.data;
-      return data.keys().hasOnly(['accountId', 'date', 'kind', 'amount', 'currency', 'category', 'note', 'payee', 'labels', 'isTransfer', 'paymentType', 'source', 'sourceId', 'importId', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['accountId', 'date', 'kind', 'amount', 'currency', 'category', 'note', 'payee', 'labels', 'isTransfer', 'paymentType', 'source', 'sourceId', 'importId', 'transferId', 'transferSide', 'createdAt', 'updatedAt'])
         && data.keys().hasAll(['accountId', 'date', 'kind', 'amount', 'currency', 'category', 'note', 'payee', 'labels', 'isTransfer', 'source', 'createdAt', 'updatedAt'])
         && data.accountId is string && data.accountId.size() > 0 && data.accountId.size() <= 200
         && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
@@ -41,6 +41,11 @@ service cloud.firestore {
         && data.payee is string && data.payee.size() <= 500
         && data.labels is list && data.labels.size() <= 50
         && data.isTransfer is bool
+        && (!data.keys().hasAny(['transferId', 'transferSide'])
+          || (data.keys().hasAll(['transferId', 'transferSide'])
+            && data.isTransfer
+            && data.transferId is string && data.transferId.size() > 0 && data.transferId.size() <= 200
+            && data.transferSide in ['outgoing', 'incoming']))
         && data.source in ['manual', 'wallet-csv', 'trade-republic-csv'];
     }
 

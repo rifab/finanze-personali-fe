@@ -51,13 +51,57 @@ export const dateLabel = (value) => {
 };
 export function duplicateTransaction(transaction) {
   const { id, createdAt, updatedAt, importId, sourceId, ...copy } = transaction;
-  return { ...copy, source: "manual", sourceId: "" };
+  return { ...copy, date: today(), source: "manual", sourceId: "" };
 }
 export const today = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 export const uid = (prefix = "item") => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+export function createAccountTransfer(accounts, transfer, existingTransactions = []) {
+  const amount = Math.abs(Number(transfer.amount) || 0);
+  if (!transfer.transferId) throw new Error("Identificatore del trasferimento mancante.");
+  if (!transfer.sourceAccountId || !transfer.destinationAccountId || transfer.sourceAccountId === transfer.destinationAccountId) throw new Error("Seleziona due conti diversi.");
+  if (amount <= 0) throw new Error("Inserisci un importo maggiore di zero.");
+  const names = new Map(accounts.map((account) => [account.id, account.name]));
+  const outgoing = existingTransactions.find((item) => item.transferSide === "outgoing");
+  const incoming = existingTransactions.find((item) => item.transferSide === "incoming");
+  const common = {
+    date: transfer.date,
+    currency: "EUR",
+    category: "Trasferimenti",
+    note: String(transfer.note || ""),
+    labels: [],
+    isTransfer: true,
+    paymentType: "",
+    source: "manual",
+    sourceId: "",
+    transferId: transfer.transferId
+  };
+  return [
+    {
+      ...outgoing,
+      ...common,
+      id: outgoing?.id || `${transfer.transferId}-out`,
+      accountId: transfer.sourceAccountId,
+      kind: "expense",
+      amount: -amount,
+      payee: names.get(transfer.destinationAccountId) || "Conto di destinazione",
+      transferSide: "outgoing"
+    },
+    {
+      ...incoming,
+      ...common,
+      id: incoming?.id || `${transfer.transferId}-in`,
+      accountId: transfer.destinationAccountId,
+      kind: "income",
+      amount,
+      payee: names.get(transfer.sourceAccountId) || "Conto di origine",
+      transferSide: "incoming"
+    }
+  ];
+}
 
 export function normalizePaymentSchedule(schedule = {}) {
   const numericAmount = Number(schedule.amount) || 0;
@@ -134,7 +178,6 @@ export function investmentTransactionDraft(transaction, { duplicate = false } = 
   const source = duplicate ? duplicateTransaction(transaction) : { ...transaction };
   return {
     ...source,
-    date: duplicate ? today() : source.date,
     type: investmentMovementType(transaction) || "buy",
     amount: Math.abs(Number(transaction?.amount) || 0),
     product: String(transaction?.payee || transaction?.note || "")

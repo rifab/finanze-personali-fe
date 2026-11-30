@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountBalance, cashFlowPeriods, categoryTotals, chartScale, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
+import { accountBalance, cashFlowPeriods, categoryTotals, chartScale, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
 
 const accounts = [{ id: "a", initialBalance: 100 }, { id: "b", initialBalance: 20 }];
 const transactions = [
@@ -34,10 +34,32 @@ test("aggrega entrate e uscite per anno o per giorno escludendo i trasferimenti"
 });
 
 test("duplica un movimento senza gli identificativi e i metadati di origine", () => {
-  const original = { id: "original", accountId: "a", amount: -30, source: "wallet-csv", sourceId: "csv-row", importId: "import-1", createdAt: 1, updatedAt: 2 };
+  const original = { id: "original", accountId: "a", date: "2026-11-29", amount: -30, source: "wallet-csv", sourceId: "csv-row", importId: "import-1", createdAt: 1, updatedAt: 2 };
   const copy = duplicateTransaction(original);
-  assert.deepEqual(copy, { accountId: "a", amount: -30, source: "manual", sourceId: "" });
+  assert.deepEqual(copy, { accountId: "a", date: today(), amount: -30, source: "manual", sourceId: "" });
   assert.equal(original.id, "original");
+});
+
+test("crea un trasferimento collegato con importi opposti", () => {
+  const rows = createAccountTransfer([{ id: "a", name: "Conto A" }, { id: "b", name: "Conto B" }], {
+    transferId: "transfer-1", sourceAccountId: "a", destinationAccountId: "b", date: "2026-11-30", amount: 125.5, note: "Spostamento"
+  });
+  assert.equal(rows.length, 2);
+  assert.deepEqual([rows[0].id, rows[0].accountId, rows[0].kind, rows[0].amount, rows[0].payee, rows[0].transferSide], ["transfer-1-out", "a", "expense", -125.5, "Conto B", "outgoing"]);
+  assert.deepEqual([rows[1].id, rows[1].accountId, rows[1].kind, rows[1].amount, rows[1].payee, rows[1].transferSide], ["transfer-1-in", "b", "income", 125.5, "Conto A", "incoming"]);
+  assert.equal(rows.every((item) => item.transferId === "transfer-1" && item.isTransfer && item.category === "Trasferimenti"), true);
+});
+
+test("modifica un trasferimento conservando gli identificativi dei due movimenti", () => {
+  const existing = [
+    { id: "old-out", transferId: "transfer-1", transferSide: "outgoing", createdAt: 1 },
+    { id: "old-in", transferId: "transfer-1", transferSide: "incoming", createdAt: 2 }
+  ];
+  const rows = createAccountTransfer([{ id: "a", name: "A" }, { id: "b", name: "B" }], {
+    transferId: "transfer-1", sourceAccountId: "b", destinationAccountId: "a", date: "2026-12-01", amount: 40, note: "Correzione"
+  }, existing);
+  assert.deepEqual(rows.map((item) => [item.id, item.createdAt, item.accountId, item.amount]), [["old-out", 1, "b", -40], ["old-in", 2, "a", 40]]);
+  assert.throws(() => createAccountTransfer([], { transferId: "x", sourceAccountId: "a", destinationAccountId: "a", date: "2026-12-01", amount: 1 }), /conti diversi/i);
 });
 
 test("mostra le etichette italiane dei tipi di pagamento senza alterare valori importati", () => {

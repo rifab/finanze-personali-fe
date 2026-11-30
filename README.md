@@ -6,7 +6,7 @@ PWA privata per gestire conti, entrate e uscite personali e importare i moviment
 
 - gestione di più conti e calcolo del saldo;
 - classificazione dei conti che contengono anche investimenti, con storico di acquisti e vendite separato dalla liquidità;
-- registrazione di entrate, uscite e trasferimenti, con tipo di pagamento facoltativo;
+- registrazione di entrate e uscite, con tipo di pagamento facoltativo, e spostamento atomico di fondi tra conti;
 - ricerca e filtri per conto, tipo, ambito classico/investimento e periodo;
 - grafico di entrate e uscite con andamento annuale o giornaliero del mese;
 - pianificazione di pagamenti e accrediti singoli o ricorrenti, con importo in euro e avvisi di scadenza;
@@ -44,6 +44,8 @@ users/{uid}/financeSchedules/{scheduleId}
 
 I movimenti vengono salvati come documenti separati. Gli importi sono negativi per le uscite e positivi per le entrate.
 
+L'azione `Sposta fondi` crea atomicamente un'uscita sul conto di origine e un'entrata di pari importo sul conto di destinazione. I due documenti condividono `transferId`; modifica, duplicazione ed eliminazione gestiscono l'intera coppia. Questi movimenti modificano la liquidità dei singoli conti ma restano esclusi dai totali complessivi di entrate e uscite.
+
 Il tipo di pagamento può essere omesso oppure scelto tra contanti, carta di debito, carta di credito, bonifico bancario, voucher, pagamento mobile e pagamento web. La scelta è disponibile anche quando si registra il movimento effettivo da una pianificazione.
 
 La pagina Movimenti distingue le operazioni classiche da acquisti e vendite di investimento, partendo dal filtro `Classici`. Il grafico si apre sull'anno da desktop e sul mese da mobile, resta commutabile manualmente e rispetta ricerca, conto, tipo e ambito selezionati. Nei riepiloghi generali i trasferimenti patrimoniali sono esclusi; selezionando il solo ambito Investimenti vengono invece rappresentati acquisti e vendite.
@@ -75,6 +77,8 @@ L'importatore riconosce il CSV ufficiale delle operazioni Trade Republic. Per og
 La reimportazione usa l'identificativo dell'operazione fornito da Trade Republic per ignorare i duplicati. Se non esiste un conto di destinazione, l'app può creare `Trade Republic` con saldo iniziale zero e classificazione `Conto titoli`. La pagina Investimenti presenta prima il riepilogo complessivo e una scheda per ciascun conto; selezionando un conto si apre il dettaglio con acquisti, vendite, liquidità e operazioni paginate da 10, 15 o 25 elementi. Ogni operazione può essere modificata, duplicata o eliminata; la duplicazione crea un nuovo movimento manuale senza riutilizzare l'identificativo d'importazione. Non tenta di ricostruire il valore corrente di mercato.
 
 ## Aggiornamenti PWA
+
+Ogni build assegna al service worker un identificatore univoco, indipendente dalla versione in `package.json`, così ogni nuovo deploy può essere rilevato dal browser.
 
 In produzione il service worker controlla la disponibilità di una nuova versione all'avvio, al ritorno nell'app e ogni ora. La nuova versione resta in attesa: l'avviso permette di scegliere `Più tardi` oppure `Aggiorna ora`, e impedisce l'aggiornamento mentre sono aperti moduli o anteprime di importazione. La pagina viene ricaricata soltanto dopo la conferma e l'attivazione effettiva del nuovo service worker.
 

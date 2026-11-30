@@ -1,11 +1,24 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const packageJson = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
+const serviceWorkerBuildId = `${packageJson.version}-${Date.now()}`;
+
+function stampServiceWorker() {
+  return {
+    name: "stamp-service-worker",
+    apply: "build",
+    closeBundle() {
+      const serviceWorkerUrl = new URL("./dist/sw.js", import.meta.url);
+      const source = readFileSync(serviceWorkerUrl, "utf8");
+      writeFileSync(serviceWorkerUrl, source.replace("__FINANCE_BUILD_ID__", serviceWorkerBuildId));
+    }
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), stampServiceWorker()],
   define: { __APP_VERSION__: JSON.stringify(packageJson.version) },
   build: {
     rollupOptions: {
