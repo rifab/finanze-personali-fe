@@ -51,7 +51,7 @@ export const dateLabel = (value) => {
 };
 export function duplicateTransaction(transaction) {
   const { id, createdAt, updatedAt, importId, sourceId, ...copy } = transaction;
-  return { ...copy, date: today(), source: "manual", sourceId: "" };
+  return { ...copy, date: today(), isTransfer: false, source: "manual", sourceId: "" };
 }
 export const today = () => {
   const date = new Date();

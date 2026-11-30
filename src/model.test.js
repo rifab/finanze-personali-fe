@@ -43,8 +43,13 @@ test("aggrega entrate e uscite per anno o per giorno escludendo i trasferimenti"
 test("duplica un movimento senza gli identificativi e i metadati di origine", () => {
   const original = { id: "original", accountId: "a", date: "2026-11-29", amount: -30, source: "wallet-csv", sourceId: "csv-row", importId: "import-1", createdAt: 1, updatedAt: 2 };
   const copy = duplicateTransaction(original);
-  assert.deepEqual(copy, { accountId: "a", date: today(), amount: -30, source: "manual", sourceId: "" });
+  assert.deepEqual(copy, { accountId: "a", date: today(), amount: -30, isTransfer: false, source: "manual", sourceId: "" });
   assert.equal(original.id, "original");
+});
+
+test("la duplicazione di un trasferimento storico crea un movimento manuale ordinario", () => {
+  const copy = duplicateTransaction({ id: "legacy-transfer", isTransfer: true, source: "wallet-csv", sourceId: "csv-row" });
+  assert.equal(copy.isTransfer, false);
 });
 
 test("crea un trasferimento collegato con importi opposti", () => {
