@@ -16,6 +16,8 @@ export default function PwaUpdatePrompt({ blocked = false }) {
     let registration;
     let updateTimer;
     let installingWorker;
+    let resumeTimer;
+    let checking = false;
 
     const offerUpdate = (worker) => {
       if (!active || !worker || !navigator.serviceWorker.controller) return;
@@ -32,17 +34,34 @@ export default function PwaUpdatePrompt({ blocked = false }) {
       installingWorker?.addEventListener("statechange", handleInstallingState);
       if (installingWorker?.state === "installed") offerUpdate(registration?.waiting || installingWorker);
     };
+    const exposeCurrentUpdate = () => {
+      offerUpdate(registration?.waiting);
+      if (registration?.installing) handleUpdateFound();
+    };
     const checkForUpdates = () => {
-      if (document.visibilityState === "visible") registration?.update().catch(() => {});
+      if (document.visibilityState !== "visible" || !registration || checking) return;
+      exposeCurrentUpdate();
+      checking = true;
+      registration.update()
+        .then(exposeCurrentUpdate)
+        .catch(() => {})
+        .finally(() => { checking = false; });
+    };
+    const scheduleUpdateCheck = () => {
+      if (document.visibilityState !== "visible") return;
+      if (resumeTimer) window.clearTimeout(resumeTimer);
+      resumeTimer = window.setTimeout(checkForUpdates, 750);
     };
 
     navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(__APP_VERSION__)}`, { updateViaCache: "none" }).then((nextRegistration) => {
       if (!active) return;
       registration = nextRegistration;
-      offerUpdate(registration.waiting);
       registration.addEventListener("updatefound", handleUpdateFound);
-      document.addEventListener("visibilitychange", checkForUpdates);
-      window.addEventListener("focus", checkForUpdates);
+      exposeCurrentUpdate();
+      document.addEventListener("visibilitychange", scheduleUpdateCheck);
+      window.addEventListener("focus", scheduleUpdateCheck);
+      window.addEventListener("pageshow", scheduleUpdateCheck);
+      window.addEventListener("online", scheduleUpdateCheck);
       updateTimer = window.setInterval(checkForUpdates, UPDATE_CHECK_INTERVAL);
       checkForUpdates();
     }).catch(() => {
@@ -62,10 +81,13 @@ export default function PwaUpdatePrompt({ blocked = false }) {
       active = false;
       installingWorker?.removeEventListener("statechange", handleInstallingState);
       registration?.removeEventListener("updatefound", handleUpdateFound);
-      document.removeEventListener("visibilitychange", checkForUpdates);
-      window.removeEventListener("focus", checkForUpdates);
+      document.removeEventListener("visibilitychange", scheduleUpdateCheck);
+      window.removeEventListener("focus", scheduleUpdateCheck);
+      window.removeEventListener("pageshow", scheduleUpdateCheck);
+      window.removeEventListener("online", scheduleUpdateCheck);
       navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
       if (updateTimer) window.clearInterval(updateTimer);
+      if (resumeTimer) window.clearTimeout(resumeTimer);
       if (activationTimer.current) window.clearTimeout(activationTimer.current);
     };
   }, []);
