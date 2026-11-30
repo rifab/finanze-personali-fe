@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountBalance, cashFlowPeriods, categoryTotals, chartScale, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
+import { accountBalance, accountPendingAmount, cashFlowPeriods, categoryTotals, chartScale, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
 
 const accounts = [{ id: "a", initialBalance: 100 }, { id: "b", initialBalance: 20 }];
 const transactions = [
@@ -14,6 +14,13 @@ const transactions = [
 test("calcola il saldo di ogni conto dagli importi firmati", () => {
   assert.equal(accountBalance(accounts[0], transactions), 140);
   assert.equal(accountBalance(accounts[1], transactions), 25);
+});
+
+test("separa i movimenti da contabilizzare dal saldo corrente", () => {
+  const rows = [...transactions, { accountId: "a", amount: -25, isPosted: false }];
+  assert.equal(accountBalance(accounts[0], rows), 140);
+  assert.equal(accountPendingAmount(accounts[0], rows), -25);
+  assert.equal(accountBalance(accounts[0], rows, { includePending: true }), 115);
 });
 
 test("filtra i movimenti per mese o per intervallo inclusivo di date", () => {
@@ -48,6 +55,14 @@ test("crea un trasferimento collegato con importi opposti", () => {
   assert.deepEqual([rows[0].id, rows[0].accountId, rows[0].kind, rows[0].amount, rows[0].payee, rows[0].transferSide], ["transfer-1-out", "a", "expense", -125.5, "Conto B", "outgoing"]);
   assert.deepEqual([rows[1].id, rows[1].accountId, rows[1].kind, rows[1].amount, rows[1].payee, rows[1].transferSide], ["transfer-1-in", "b", "income", 125.5, "Conto A", "incoming"]);
   assert.equal(rows.every((item) => item.transferId === "transfer-1" && item.isTransfer && item.category === "Trasferimenti"), true);
+  assert.equal(rows.every((item) => item.isPosted && item.paymentType === ""), true);
+});
+
+test("crea uno spostamento con uscita da contabilizzare e tipo di pagamento", () => {
+  const rows = createAccountTransfer([{ id: "a", name: "Conto A" }, { id: "b", name: "Conto B" }], {
+    transferId: "transfer-pending", sourceAccountId: "a", destinationAccountId: "b", date: "2026-11-30", amount: 100, paymentType: "credit_card", isPosted: false
+  });
+  assert.deepEqual(rows.map((item) => [item.transferSide, item.isPosted, item.paymentType]), [["outgoing", false, "credit_card"], ["incoming", true, "credit_card"]]);
 });
 
 test("modifica un trasferimento conservando gli identificativi dei due movimenti", () => {
@@ -134,6 +149,13 @@ test("ordina prima il conto corrente postale e ultimo il libretto postale", () =
 
 test("il riepilogo mensile esclude i trasferimenti da entrate e uscite", () => {
   assert.deepEqual(financeSummary(accounts, transactions, "2026-11"), { balance: 165, income: 80, expenses: 30, count: 4 });
+});
+
+test("uno spostamento da contabilizzare non altera il patrimonio complessivo", () => {
+  const transfer = createAccountTransfer([{ id: "a", name: "Conto A" }, { id: "b", name: "Conto B" }], {
+    transferId: "transfer-summary", sourceAccountId: "a", destinationAccountId: "b", date: "2026-11-30", amount: 50, isPosted: false
+  });
+  assert.equal(financeSummary(accounts, [...transactions, ...transfer], "2026-11").balance, 165);
 });
 
 test("aggrega le sole uscite ordinarie per categoria", () => {

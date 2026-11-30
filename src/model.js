@@ -74,7 +74,7 @@ export function createAccountTransfer(accounts, transfer, existingTransactions =
     note: String(transfer.note || ""),
     labels: [],
     isTransfer: true,
-    paymentType: "",
+    paymentType: String(transfer.paymentType || ""),
     source: "manual",
     sourceId: "",
     transferId: transfer.transferId
@@ -88,6 +88,7 @@ export function createAccountTransfer(accounts, transfer, existingTransactions =
       kind: "expense",
       amount: -amount,
       payee: names.get(transfer.destinationAccountId) || "Conto di destinazione",
+      isPosted: transfer.isPosted !== false,
       transferSide: "outgoing"
     },
     {
@@ -98,6 +99,7 @@ export function createAccountTransfer(accounts, transfer, existingTransactions =
       kind: "income",
       amount,
       payee: names.get(transfer.sourceAccountId) || "Conto di origine",
+      isPosted: true,
       transferSide: "incoming"
     }
   ];
@@ -144,9 +146,15 @@ export function scheduledTransactionDraft(schedule, dueDate) {
   };
 }
 
-export function accountBalance(account, transactions) {
+export function accountBalance(account, transactions, { includePending = false } = {}) {
   return (Number(account.initialBalance) || 0) + transactions
-    .filter((item) => item.accountId === account.id)
+    .filter((item) => item.accountId === account.id && (includePending || item.isPosted !== false))
+    .reduce((total, item) => total + (Number(item.amount) || 0), 0);
+}
+
+export function accountPendingAmount(account, transactions) {
+  return transactions
+    .filter((item) => item.accountId === account.id && item.isPosted === false)
     .reduce((total, item) => total + (Number(item.amount) || 0), 0);
 }
 
@@ -263,7 +271,7 @@ export function financeSummary(accounts, transactions, month) {
   const ordinary = inMonth.filter((item) => !item.isTransfer);
   const historicalInvestments = investmentSummary(accounts, transactions).investedValue;
   return {
-    balance: accounts.reduce((total, account) => total + accountBalance(account, transactions), 0) + historicalInvestments,
+    balance: accounts.reduce((total, account) => total + accountBalance(account, transactions, { includePending: true }), 0) + historicalInvestments,
     income: ordinary.filter((item) => item.kind === "income").reduce((total, item) => total + Math.abs(Number(item.amount) || 0), 0),
     expenses: ordinary.filter((item) => item.kind === "expense").reduce((total, item) => total + Math.abs(Number(item.amount) || 0), 0),
     count: inMonth.length

@@ -44,7 +44,7 @@ users/{uid}/financeSchedules/{scheduleId}
 
 I movimenti vengono salvati come documenti separati. Gli importi sono negativi per le uscite e positivi per le entrate.
 
-L'azione `Sposta fondi` crea atomicamente un'uscita sul conto di origine e un'entrata di pari importo sul conto di destinazione. I due documenti condividono `transferId`; modifica, duplicazione ed eliminazione gestiscono l'intera coppia. Questi movimenti modificano la liquidità dei singoli conti ma restano esclusi dai totali complessivi di entrate e uscite.
+L'azione `Sposta fondi` crea atomicamente un'uscita sul conto di origine e un'entrata di pari importo sul conto di destinazione. I due documenti condividono `transferId`; modifica, duplicazione ed eliminazione gestiscono l'intera coppia. È possibile indicare il tipo di pagamento e lasciare l'uscita da contabilizzare: in questo caso l'entrata è subito disponibile, mentre il conto di origine mostra separatamente saldo contabilizzato e saldo previsto. Questi movimenti restano esclusi dai totali complessivi di entrate e uscite.
 
 Il tipo di pagamento può essere omesso oppure scelto tra contanti, carta di debito, carta di credito, bonifico bancario, voucher, pagamento mobile e pagamento web. La scelta è disponibile anche quando si registra il movimento effettivo da una pianificazione.
 
