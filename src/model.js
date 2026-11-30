@@ -134,6 +134,7 @@ export function investmentTransactionDraft(transaction, { duplicate = false } = 
   const source = duplicate ? duplicateTransaction(transaction) : { ...transaction };
   return {
     ...source,
+    date: duplicate ? today() : source.date,
     type: investmentMovementType(transaction) || "buy",
     amount: Math.abs(Number(transaction?.amount) || 0),
     product: String(transaction?.payee || transaction?.note || "")

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountBalance, cashFlowPeriods, categoryTotals, chartScale, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance } from "./model.js";
+import { accountBalance, cashFlowPeriods, categoryTotals, chartScale, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
 
 const accounts = [{ id: "a", initialBalance: 100 }, { id: "b", initialBalance: 20 }];
 const transactions = [
@@ -87,7 +87,7 @@ test("prepara la modifica e la duplicazione di un'operazione di investimento", (
   const edit = investmentTransactionDraft(original);
   const copy = investmentTransactionDraft(original, { duplicate: true });
   assert.deepEqual([edit.id, edit.type, edit.amount, edit.product, edit.sourceId], ["buy", "buy", 50, "ETF globale", "trade-row"]);
-  assert.deepEqual([copy.id, copy.type, copy.amount, copy.product, copy.source, copy.sourceId, copy.importId], [undefined, "buy", 50, "ETF globale", "manual", "", undefined]);
+  assert.deepEqual([copy.id, copy.date, copy.type, copy.amount, copy.product, copy.source, copy.sourceId, copy.importId], [undefined, today(), "buy", 50, "ETF globale", "manual", "", undefined]);
 });
 
 test("calcola una scala leggibile e il riepilogo per prodotto", () => {
