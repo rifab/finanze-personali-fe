@@ -9,7 +9,6 @@ import {
   Copy,
   Landmark,
   Pencil,
-  Plus,
   Repeat2,
   Search,
   ShoppingCart,
@@ -23,6 +22,7 @@ import {
   investmentActivity,
   filterInvestmentTransactions,
   investmentProductSummary,
+  investmentCapitalPeriods,
   investmentSummary,
   investmentTransactionsForAccount,
   investmentTypes,
@@ -30,6 +30,7 @@ import {
   paymentScheduleState,
   today,
 } from "./model.js";
+import { LineTrendChart } from "./TrendCharts.jsx";
 
 const investmentEndModeLabels = {
   never: "Senza data di fine",
@@ -219,7 +220,7 @@ export function InvestmentSchedules({ account, schedules, valuesHidden, onNew, o
     <section className={`${dialog ? "investment-plans-dialog" : "panel"} investment-plans`}>
       <header>
         <div><h2>Piani di accumulo</h2><p>Acquisti ricorrenti da confermare alla scadenza.</p></div>
-        <button type="button" className="primary" onClick={() => onNew(account)}><Plus size={17} />Nuovo PAC</button>
+        <button type="button" className="primary" onClick={() => onNew(account)}><Repeat2 size={17} />Nuovo PAC</button>
       </header>
       {rows.length ? <div className="investment-plan-list">{rows.map(({ item, state }) => {
         const dueDate = state.dueDates[0] || state.nextDate;
@@ -417,6 +418,7 @@ function InvestmentAccountCard({ account, transactions, valuesHidden, onOpen }) 
 
 function InvestmentDetail({ account, transactions, valuesHidden, onBack, onEdit, onNewTransaction, onEditTransaction, onDuplicateTransaction, onDeleteTransaction, onManageSchedules }) {
   const activity = investmentActivity(account.id, transactions);
+  const capitalPeriods = investmentCapitalPeriods([account.id], transactions, today().slice(0, 7));
 
   return (
     <>
@@ -433,7 +435,7 @@ function InvestmentDetail({ account, transactions, valuesHidden, onBack, onEdit,
         </div>
         <div className="investment-detail-actions">
           <button type="button" className="primary" onClick={() => onNewTransaction(account)}>
-            <Plus size={18} />Nuova operazione
+            <BriefcaseBusiness size={18} />Nuova operazione
           </button>
           <button type="button" className="ghost" onClick={() => onManageSchedules(account)}>
             <Repeat2 size={17} />Piani di accumulo
@@ -494,6 +496,15 @@ function InvestmentDetail({ account, transactions, valuesHidden, onBack, onEdit,
         />
       </section>
 
+      <LineTrendChart
+        title="Capitale netto investito nel tempo"
+        subtitle="Ultimi 12 mesi · acquisti meno vendite · nessuna quotazione di mercato"
+        periods={capitalPeriods}
+        series={[{ label: "Capitale netto", values: capitalPeriods.map((item) => item.capital), color: "var(--primary)" }]}
+        valuesHidden={valuesHidden}
+        emptyMessage="Nessuna operazione disponibile per ricostruire il capitale investito."
+      />
+
       <InvestmentProductChart account={account} transactions={transactions} valuesHidden={valuesHidden} />
     </>
   );
@@ -502,6 +513,7 @@ function InvestmentDetail({ account, transactions, valuesHidden, onBack, onEdit,
 export default function Investments({ accounts, transactions, valuesHidden, onNew, onEdit, onNewTransaction, onEditTransaction, onDuplicateTransaction, onDeleteTransaction, onManageSchedules }) {
   const rows = accounts.filter((account) => account.isInvestment);
   const summary = investmentSummary(accounts, transactions);
+  const capitalPeriods = investmentCapitalPeriods(rows.map((account) => account.id), transactions, today().slice(0, 7));
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const selectedAccount = rows.find((account) => account.id === selectedAccountId);
 
@@ -534,7 +546,7 @@ export default function Investments({ accounts, transactions, valuesHidden, onNe
           <h1>Investimenti</h1>
           <p>Riepilogo del capitale movimentato, senza quotazioni di mercato.</p>
         </div>
-        <button className="primary" onClick={onNew}><Plus size={18} />Nuovo conto</button>
+        <button className="primary" onClick={onNew}><Landmark size={18} />Nuovo conto</button>
       </header>
 
       {rows.length ? (
@@ -583,13 +595,21 @@ export default function Investments({ accounts, transactions, valuesHidden, onNe
               ))}
             </div>
           </section>
+          <LineTrendChart
+            title="Capitale netto investito nel tempo"
+            subtitle="Ultimi 12 mesi · tutti i conti · nessuna quotazione di mercato"
+            periods={capitalPeriods}
+            series={[{ label: "Capitale netto", values: capitalPeriods.map((item) => item.capital), color: "var(--primary)" }]}
+            valuesHidden={valuesHidden}
+            emptyMessage="Nessuna operazione disponibile per ricostruire il capitale investito."
+          />
         </>
       ) : (
         <section className="panel investment-empty">
           <BriefcaseBusiness size={42} />
           <h2>Nessun conto di investimento</h2>
           <p>Crea o modifica un conto e attiva “Contiene anche investimenti”.</p>
-          <button className="primary" onClick={onNew}><Plus size={18} />Configura un conto</button>
+          <button className="primary" onClick={onNew}><Landmark size={18} />Configura un conto</button>
         </section>
       )}
     </>

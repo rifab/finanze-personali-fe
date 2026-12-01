@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Bell, BellOff, BellRing, CalendarCheck, CalendarClock, Check, Pencil, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { Bell, BellOff, BellRing, CalendarCheck, CalendarClock, Check, Pencil, ReceiptText, Trash2 } from "lucide-react";
 import { dateLabel, duePaymentCount, money, paymentScheduleState, paymentTypeLabel, paymentTypeLabels, scheduleFrequencyLabels, today } from "./model.js";
 
 const endModeLabels = {
@@ -156,7 +156,7 @@ export default function PaymentSchedules({ accounts, transactions, schedules, va
     <>
       <header className="page-heading">
         <div><p className="eyebrow">SCADENZE</p><h1>Pianificazioni</h1><p>Pagamenti, accrediti e acquisti ricorrenti con promemoria alla scadenza.</p></div>
-        <button className="primary" disabled={!accounts.length} onClick={onNew}><Plus size={18} />Nuova pianificazione</button>
+        <button className="primary" disabled={!accounts.length} onClick={onNew}><CalendarClock size={18} />Nuova pianificazione</button>
       </header>
       <NotificationPanel permission={notificationPermission} onEnable={onEnableNotifications} />
       <section className="schedule-summary">

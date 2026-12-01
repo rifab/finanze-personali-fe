@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountBalance, accountPendingAmount, cashFlowPeriods, categoryTotals, chartScale, compareTransactionsByRecency, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, filterTransactionsByPostingStatus, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
+import { accountBalance, accountPendingAmount, cashFlowPeriods, categoryExpensePeriods, categoryTotals, chartScale, compareTransactionsByRecency, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, filterTransactionsByPostingStatus, financeSummary, investmentActivity, investmentCapitalPeriods, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today, wealthHistory } from "./model.js";
 
 const accounts = [{ id: "a", initialBalance: 100 }, { id: "b", initialBalance: 20 }];
 const transactions = [
@@ -182,6 +182,39 @@ test("uno spostamento da contabilizzare non altera il patrimonio complessivo", (
 
 test("aggrega le sole uscite ordinarie per categoria", () => {
   assert.deepEqual(categoryTotals(transactions), [{ label: "Casa", amount: 35 }]);
+});
+
+test("ricostruisce il patrimonio storico mensile senza contare due volte gli investimenti", () => {
+  const investmentAccounts = [{ id: "broker", initialBalance: 200, isInvestment: true }];
+  const rows = [
+    { accountId: "broker", date: "2026-10-10", amount: -100, kind: "expense", paymentType: "BUY" },
+    { accountId: "broker", date: "2026-11-10", amount: 30, kind: "income", paymentType: "SELL" }
+  ];
+  assert.deepEqual(wealthHistory(investmentAccounts, rows, "2026-11", 2), [
+    { key: "2026-10", label: "Ott 26", liquidity: 100, investments: 100, total: 200 },
+    { key: "2026-11", label: "Nov 26", liquidity: 130, investments: 70, total: 200 }
+  ]);
+});
+
+test("aggrega le principali categorie di spesa negli ultimi mesi", () => {
+  const trend = categoryExpensePeriods(transactions, "2026-11", 2);
+  assert.deepEqual(trend.categories, ["Casa"]);
+  assert.deepEqual(trend.periods, [
+    { key: "2026-10", label: "Ott 26", values: [5] },
+    { key: "2026-11", label: "Nov 26", values: [30] }
+  ]);
+  assert.deepEqual(categoryExpensePeriods(transactions, "2026-11", 1, 5, { includeTransfers: true }).categories, ["Casa", "Trasferimenti"]);
+});
+
+test("calcola il capitale netto investito cumulato per mese", () => {
+  const rows = [
+    { accountId: "broker", date: "2026-10-10", amount: -100, paymentType: "BUY" },
+    { accountId: "broker", date: "2026-11-10", amount: 30, paymentType: "SELL" }
+  ];
+  assert.deepEqual(investmentCapitalPeriods(["broker"], rows, "2026-11", 2), [
+    { key: "2026-10", label: "Ott 26", capital: 100 },
+    { key: "2026-11", label: "Nov 26", capital: 70 }
+  ]);
 });
 
 test("genera ricorrenze giornaliere e settimanali", () => {

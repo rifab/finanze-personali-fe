@@ -307,6 +307,64 @@ export function filterTransactionsByPostingStatus(transactions, status = "all") 
 
 const shortMonths = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
 
+const recentMonthPeriods = (referenceMonth, count) => {
+  const match = String(referenceMonth || "").match(/^(\d{4})-(\d{2})$/);
+  if (!match || Number(match[2]) < 1 || Number(match[2]) > 12) return [];
+  const reference = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(Date.UTC(reference.getUTCFullYear(), reference.getUTCMonth() - count + index + 1, 1));
+    const year = date.getUTCFullYear();
+    const month = date.getUTCMonth() + 1;
+    return {
+      key: `${year}-${String(month).padStart(2, "0")}`,
+      label: `${shortMonths[month - 1]} ${String(year).slice(-2)}`
+    };
+  });
+};
+
+export function wealthHistory(accounts, transactions, referenceMonth, count = 12) {
+  const investmentAccountIds = new Set(accounts.filter((account) => account.isInvestment).map((account) => account.id));
+  return recentMonthPeriods(referenceMonth, count).map((period) => {
+    const rows = transactions.filter((item) => String(item.date || "") <= `${period.key}-31`);
+    const liquidity = accounts.reduce((total, account) => total + accountBalance(account, rows, { includePending: true }), 0);
+    const investments = rows
+      .filter((item) => investmentAccountIds.has(item.accountId) && investmentMovementType(item))
+      .reduce((total, item) => total + (investmentMovementType(item) === "buy" ? Math.abs(Number(item.amount) || 0) : -Math.abs(Number(item.amount) || 0)), 0);
+    return { ...period, liquidity, investments, total: liquidity + investments };
+  });
+}
+
+export function categoryExpensePeriods(transactions, referenceMonth, count = 6, categoryLimit = 5, { includeTransfers = false } = {}) {
+  const periods = recentMonthPeriods(referenceMonth, count);
+  const periodKeys = new Set(periods.map((period) => period.key));
+  const expenses = transactions.filter((item) => item.kind === "expense" && (includeTransfers || !item.isTransfer) && periodKeys.has(String(item.date || "").slice(0, 7)));
+  const totals = new Map();
+  expenses.forEach((item) => totals.set(item.category, (totals.get(item.category) || 0) + Math.abs(Number(item.amount) || 0)));
+  const categories = [...totals.entries()]
+    .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "it"))
+    .slice(0, categoryLimit)
+    .map(([label]) => label);
+  return {
+    categories,
+    periods: periods.map((period) => ({
+      ...period,
+      values: categories.map((category) => expenses
+        .filter((item) => String(item.date || "").startsWith(period.key) && item.category === category)
+        .reduce((total, item) => total + Math.abs(Number(item.amount) || 0), 0))
+    }))
+  };
+}
+
+export function investmentCapitalPeriods(accountIds, transactions, referenceMonth, count = 12) {
+  const ids = new Set(accountIds);
+  return recentMonthPeriods(referenceMonth, count).map((period) => {
+    const capital = transactions
+      .filter((item) => ids.has(item.accountId) && String(item.date || "") <= `${period.key}-31` && investmentMovementType(item))
+      .reduce((total, item) => total + (investmentMovementType(item) === "buy" ? Math.abs(Number(item.amount) || 0) : -Math.abs(Number(item.amount) || 0)), 0);
+    return { ...period, capital };
+  });
+}
+
 export function cashFlowPeriods(transactions, period, { includeTransfers = false } = {}) {
   const match = String(period || "").match(/^(\d{4})(?:-(\d{2}))?$/);
   if (!match) return [];
