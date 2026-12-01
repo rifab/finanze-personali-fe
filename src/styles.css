@@ -13,6 +13,7 @@
 
 .movement-description{display:flex;align-items:center;gap:.9rem;min-width:0}
 .movement-note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.accounting-toggle{align-self:end;min-height:44px;padding:.7rem .8rem;border:1px solid var(--border);border-radius:9px;background:var(--panel-2)}
 .account-pending{color:var(--orange)!important;font-weight:700}
 .transaction-list article{grid-template-columns:minmax(7rem,.8fr) minmax(0,3fr) minmax(7rem,auto) auto}
 .transaction-list article:not(.has-actions){grid-template-columns:minmax(7rem,.8fr) minmax(0,3fr) minmax(7rem,auto)}

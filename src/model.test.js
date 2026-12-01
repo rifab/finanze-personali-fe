@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountBalance, accountPendingAmount, cashFlowPeriods, categoryTotals, chartScale, compareTransactionsByRecency, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
+import { accountBalance, accountPendingAmount, cashFlowPeriods, categoryTotals, chartScale, compareTransactionsByRecency, createAccountTransfer, createInvestmentTransaction, duplicateTransaction, duePaymentCount, filterInvestmentTransactions, filterTransactionsByPeriod, filterTransactionsByPostingStatus, financeSummary, investmentActivity, investmentProductSummary, investmentSummary, investmentTransactionDraft, investmentTransactionsForAccount, isInvestmentTransaction, normalizePaymentSchedule, paymentScheduleOccurrences, paymentScheduleState, paymentTypeLabel, scheduledTransactionDraft, sortAccountsByImportance, today } from "./model.js";
 
 const accounts = [{ id: "a", initialBalance: 100 }, { id: "b", initialBalance: 20 }];
 const transactions = [
@@ -26,6 +26,13 @@ test("separa i movimenti da contabilizzare dal saldo corrente", () => {
 test("filtra i movimenti per mese o per intervallo inclusivo di date", () => {
   assert.deepEqual(filterTransactionsByPeriod(transactions, { month: "2026-11" }).map((item) => item.id), ["1", "2", "3", "4"]);
   assert.deepEqual(filterTransactionsByPeriod(transactions, { from: "2026-11-03", to: "2026-11-04" }).map((item) => item.id), ["2", "3", "4"]);
+});
+
+test("filtra i movimenti contabilizzati e da contabilizzare", () => {
+  const rows = [{ id: "storico" }, { id: "contabilizzato", isPosted: true }, { id: "attesa", isPosted: false }];
+  assert.deepEqual(filterTransactionsByPostingStatus(rows, "posted").map((item) => item.id), ["storico", "contabilizzato"]);
+  assert.deepEqual(filterTransactionsByPostingStatus(rows, "pending").map((item) => item.id), ["attesa"]);
+  assert.equal(filterTransactionsByPostingStatus(rows), rows);
 });
 
 test("ordina i movimenti per data e poi per orario di creazione decrescente", () => {

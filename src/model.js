@@ -298,6 +298,12 @@ export function filterTransactionsByPeriod(transactions, { month = "", from = ""
   });
 }
 
+export function filterTransactionsByPostingStatus(transactions, status = "all") {
+  if (status === "pending") return transactions.filter((item) => item.isPosted === false);
+  if (status === "posted") return transactions.filter((item) => item.isPosted !== false);
+  return transactions;
+}
+
 const shortMonths = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
 
 export function cashFlowPeriods(transactions, period, { includeTransfers = false } = {}) {

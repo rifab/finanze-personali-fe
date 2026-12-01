@@ -46,7 +46,7 @@ I movimenti vengono salvati come documenti separati. Gli importi sono negativi p
 
 L'azione `Sposta fondi` crea atomicamente un'uscita sul conto di origine e un'entrata di pari importo sul conto di destinazione. I due documenti condividono `transferId`; modifica, duplicazione ed eliminazione gestiscono l'intera coppia. È possibile indicare il tipo di pagamento e lasciare l'uscita da contabilizzare: in questo caso l'entrata è subito disponibile, mentre il conto di origine mostra separatamente saldo contabilizzato e saldo previsto. Questi movimenti restano esclusi dai totali complessivi di entrate e uscite.
 
-Il tipo di pagamento può essere omesso oppure scelto tra contanti, carta di debito, carta di credito, bonifico bancario, voucher, pagamento mobile e pagamento web. La scelta è disponibile anche quando si registra il movimento effettivo da una pianificazione.
+Il tipo di pagamento può essere omesso oppure scelto tra contanti, carta di debito, carta di credito, bonifico bancario, voucher, pagamento mobile e pagamento web. Un movimento manuale può essere lasciato da contabilizzare: resta visibile nell'archivio e nel saldo previsto, ma non modifica il saldo contabilizzato finché non viene confermato. La scelta del pagamento è disponibile anche quando si registra il movimento effettivo da una pianificazione.
 
 La pagina Movimenti distingue le operazioni classiche da acquisti e vendite di investimento, partendo dal filtro `Classici`. Il grafico si apre sull'anno da desktop e sul mese da mobile, resta commutabile manualmente e rispetta ricerca, conto, tipo e ambito selezionati. Nei riepiloghi generali i trasferimenti patrimoniali sono esclusi; selezionando il solo ambito Investimenti vengono invece rappresentati acquisti e vendite.
 
