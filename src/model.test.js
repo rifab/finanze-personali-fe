@@ -170,7 +170,7 @@ test("ordina prima il conto corrente postale e ultimo il libretto postale", () =
 });
 
 test("il riepilogo mensile esclude i trasferimenti da entrate e uscite", () => {
-  assert.deepEqual(financeSummary(accounts, transactions, "2026-11"), { balance: 165, income: 80, expenses: 30, count: 4 });
+  assert.deepEqual(financeSummary(accounts, transactions, "2026-11"), { balance: 165, income: 80, expenses: 30, expenseCount: 1 });
 });
 
 test("uno spostamento da contabilizzare non altera il patrimonio complessivo", () => {

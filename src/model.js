@@ -282,12 +282,13 @@ export function sortAccountsByImportance(accounts) {
 export function financeSummary(accounts, transactions, month) {
   const inMonth = transactions.filter((item) => item.date?.startsWith(month));
   const ordinary = inMonth.filter((item) => !item.isTransfer);
+  const expenses = ordinary.filter((item) => item.kind === "expense");
   const historicalInvestments = investmentSummary(accounts, transactions).investedValue;
   return {
     balance: accounts.reduce((total, account) => total + accountBalance(account, transactions, { includePending: true }), 0) + historicalInvestments,
     income: ordinary.filter((item) => item.kind === "income").reduce((total, item) => total + Math.abs(Number(item.amount) || 0), 0),
-    expenses: ordinary.filter((item) => item.kind === "expense").reduce((total, item) => total + Math.abs(Number(item.amount) || 0), 0),
-    count: inMonth.length
+    expenses: expenses.reduce((total, item) => total + Math.abs(Number(item.amount) || 0), 0),
+    expenseCount: expenses.length
   };
 }
 

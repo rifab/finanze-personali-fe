@@ -37,13 +37,31 @@ function Login() {
 function Empty({ children }) { return <div className="empty"><WalletCards size={34}/><p>{children}</p></div>; }
 function Kpi({ label, value, detail, icon: Icon, tone, onClick }) { const content=<><div><span>{label}</span><strong><PrivateValue>{value}</PrivateValue></strong><small>{detail}</small></div><Icon size={23}/></>;return onClick?<button type="button" className={`kpi ${tone} clickable`} onClick={onClick}>{content}</button>:<article className={`kpi ${tone}`}>{content}</article>; }
 
+function IncomeExpensePieChart({ income, expenses, emptyMessage = "Nessuna entrata o uscita nel mese corrente." }) {
+  const valuesHidden = useContext(PrivacyContext);
+  const total = income + expenses;
+  if (!total) return <Empty>{emptyMessage}</Empty>;
+  const incomeShare = income / total * 100;
+  const expenseShare = 100 - incomeShare;
+  const chartLabel = valuesHidden
+    ? "Proporzioni di entrate e uscite nascoste"
+    : `Entrate ${Math.round(incomeShare)}%, uscite ${Math.round(expenseShare)}%`;
+  return <div className={`monthly-pie-layout${valuesHidden?" values-hidden":""}`}>
+    <div className="monthly-pie" role="img" aria-label={chartLabel} style={valuesHidden?undefined:{"--income-share":`${incomeShare}%`}} />
+    <ul className="monthly-pie-legend">
+      <li className="income"><span>Entrate</span><strong><PrivateValue>{money(income)}</PrivateValue></strong><small><PrivateValue>{`${Math.round(incomeShare)}%`}</PrivateValue></small></li>
+      <li className="expenses"><span>Uscite</span><strong><PrivateValue>{money(expenses)}</PrivateValue></strong><small><PrivateValue>{`${Math.round(expenseShare)}%`}</PrivateValue></small></li>
+    </ul>
+  </div>;
+}
+
 function Dashboard({ accounts, transactions, schedules, onNavigate, onTransfer, onOpenTransaction }) {
   const month = today().slice(0, 7), summary = financeSummary(accounts, transactions, month);
   const recent = [...transactions].sort(compareTransactionsByRecency).slice(0, 6);
   const monthExpenses = transactions.filter((item)=>item.date?.startsWith(month));
   const categories = categoryTotals(monthExpenses).slice(0, 6), maximum = categories[0]?.amount || 1;
   const scheduledDue = duePaymentCount(schedules, today());
-  return <><header className="page-heading"><div><p className="eyebrow">QUESTO MESE</p><h1>Panoramica</h1><p>Situazione aggiornata di conti e movimenti.</p></div><div className="page-heading-actions"><button className="ghost" disabled={accounts.length<2} onClick={onTransfer}><ArrowRightLeft size={18}/>Sposta fondi</button><button className="primary" onClick={()=>onNavigate("transactions",true)}><Plus size={18}/>Nuovo movimento</button></div></header>{scheduledDue>0&&<button className="due-alert" onClick={()=>onNavigate("schedules")}><CalendarClock/><span><strong>{scheduledDue} {scheduledDue===1?"scadenza da gestire":"scadenze da gestire"}</strong><small>Apri le pianificazioni per controllare le scadenze.</small></span></button>}<section className="kpi-grid"><Kpi label="Patrimonio storico" value={money(summary.balance)} detail={`${accounts.length} conti`} icon={WalletCards} tone="green" onClick={()=>onNavigate("accounts")}/><Kpi label="Entrate" value={money(summary.income)} detail="trasferimenti esclusi" icon={ArrowUpCircle} tone="blue"/><Kpi label="Uscite" value={money(summary.expenses)} detail={`${summary.count} movimenti nel mese`} icon={ArrowDownCircle} tone="orange"/></section><section className="dashboard-grid"><article className="panel"><header><div><h2>Movimenti recenti</h2><p>Ultime operazioni registrate</p></div><button className="text-button" onClick={()=>onNavigate("transactions")}>Vedi tutti</button></header>{recent.length?<TransactionList items={recent} accounts={accounts} onSelect={onOpenTransaction}/>:<Empty>Nessun movimento registrato.</Empty>}</article><article className="panel"><header><div><h2>Spese per categoria</h2><p>Mese corrente</p></div></header>{categories.length?<div className="category-bars">{categories.map((item)=><div key={item.label}><span>{item.label}</span><div><i style={{width:`${item.amount/maximum*100}%`}}/></div><strong><PrivateValue>{money(item.amount)}</PrivateValue></strong></div>)}</div>:<Empty>Nessuna spesa nel mese corrente.</Empty>}</article></section></>;
+  return <><header className="page-heading"><div><p className="eyebrow">QUESTO MESE</p><h1>Panoramica</h1><p>Situazione aggiornata di conti e movimenti.</p></div><div className="page-heading-actions"><button className="ghost" disabled={accounts.length<2} onClick={onTransfer}><ArrowRightLeft size={18}/>Sposta fondi</button><button className="primary" onClick={()=>onNavigate("transactions",true)}><Plus size={18}/>Nuovo movimento</button></div></header>{scheduledDue>0&&<button className="due-alert" onClick={()=>onNavigate("schedules")}><CalendarClock/><span><strong>{scheduledDue} {scheduledDue===1?"scadenza da gestire":"scadenze da gestire"}</strong><small>Apri le pianificazioni per controllare le scadenze.</small></span></button>}<section className="kpi-grid"><Kpi label="Patrimonio storico" value={money(summary.balance)} detail={`${accounts.length} conti`} icon={WalletCards} tone="green" onClick={()=>onNavigate("accounts")}/><Kpi label="Entrate" value={money(summary.income)} detail="trasferimenti esclusi" icon={ArrowUpCircle} tone="blue"/><Kpi label="Uscite" value={money(summary.expenses)} detail={`${summary.expenseCount} ${summary.expenseCount===1?"movimento":"movimenti"} nel mese`} icon={ArrowDownCircle} tone="orange"/></section><section className="dashboard-grid"><article className="panel"><header><div><h2>Entrate e uscite</h2><p>Mese corrente · trasferimenti esclusi</p></div></header><IncomeExpensePieChart income={summary.income} expenses={summary.expenses}/></article><article className="panel"><header><div><h2>Spese per categoria</h2><p>Mese corrente</p></div></header>{categories.length?<div className="category-bars">{categories.map((item)=><div key={item.label}><span>{item.label}</span><div><i style={{width:`${item.amount/maximum*100}%`}}/></div><strong><PrivateValue>{money(item.amount)}</PrivateValue></strong></div>)}</div>:<Empty>Nessuna spesa nel mese corrente.</Empty>}</article><article className="panel dashboard-recent"><header><div><h2>Movimenti recenti</h2><p>Ultime operazioni registrate</p></div><button className="text-button" onClick={()=>onNavigate("transactions")}>Vedi tutti</button></header>{recent.length?<TransactionList items={recent} accounts={accounts} onSelect={onOpenTransaction}/>:<Empty>Nessun movimento registrato.</Empty>}</article></section></>;
 }
 
 function TransactionList({ items, accounts, actions, onSelect }) {
@@ -108,6 +126,13 @@ function Transactions({ accounts, transactions, openNew, openTransfer, onEdit, o
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize)), currentPage = Math.min(page, pageCount);
   useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
   const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pieTotals = useMemo(() => {
+    const included = rows.filter((item) => scope === "investment" || !item.isTransfer);
+    return {
+      income: included.filter((item) => item.kind === "income").reduce((total, item) => total + Math.abs(Number(item.amount) || 0), 0),
+      expenses: included.filter((item) => item.kind === "expense").reduce((total, item) => total + Math.abs(Number(item.amount) || 0), 0)
+    };
+  }, [rows, scope]);
   return <><header className="page-heading"><div><p className="eyebrow">ARCHIVIO</p><h1>Movimenti</h1><p>Entrate, uscite e trasferimenti di tutti i conti.</p></div><div className="page-heading-actions"><button className="ghost" disabled={accounts.length<2} onClick={openTransfer}><ArrowRightLeft size={18}/>Sposta fondi</button><button className="primary" disabled={!accounts.length} onClick={openNew}><Plus size={18} />Nuovo movimento</button></div></header>
     <div className="toolbar">
       <label className="search"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cerca descrizione, categoria…" /></label>
@@ -125,6 +150,7 @@ function Transactions({ accounts, transactions, openNew, openTransfer, onEdit, o
       <TransactionTable items={visibleRows} accounts={accounts} actions={{ edit: onEdit, duplicate: (item) => onEdit(item, true), remove: onRemove }} />
       <footer className="movement-pagination"><span>Pagina {currentPage} di {pageCount}</span><div><button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} aria-label="Pagina precedente"><ChevronLeft size={18} /></button><button disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)} aria-label="Pagina successiva"><ChevronRight size={18} /></button></div></footer>
     </> : <Empty>Nessun movimento corrisponde ai filtri.</Empty>}</section>
+    <section className="panel movement-pie-card"><header><div><h2>Entrate e uscite</h2><p>Periodo e filtri selezionati{scope === "investment" ? "" : " · trasferimenti esclusi"}</p></div></header><IncomeExpensePieChart income={pieTotals.income} expenses={pieTotals.expenses} emptyMessage="Nessuna entrata o uscita corrisponde ai filtri."/></section>
     <CashFlowChart transactions={filteredTransactions} referenceMonth={periodMode === "month" ? month : (dateFrom || dateTo).slice(0, 7)} valuesHidden={valuesHidden} includeTransfers={scope === "investment"} />
   </>;
 }
