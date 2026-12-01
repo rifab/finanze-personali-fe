@@ -99,6 +99,7 @@ function Transactions({ accounts, transactions, openNew, openTransfer, onEdit, o
   const [query, setQuery] = useState(""), [account, setAccount] = useState("all"), [kind, setKind] = useState("all"), [postingStatus, setPostingStatus] = useState("all"), [scope, setScope] = useState("ordinary"), [periodMode, setPeriodMode] = useState("month"), [month, setMonth] = useState(""), [dateFrom, setDateFrom] = useState(""), [dateTo, setDateTo] = useState("");
   const [pageSize, setPageSize] = useState(10), [page, setPage] = useState(1);
   const valuesHidden = useContext(PrivacyContext);
+  const syncNativeDateValue = (setter) => (event) => setter(event.currentTarget.value);
   const filteredTransactions = useMemo(() => filterTransactionsByPostingStatus(transactions, postingStatus)
     .filter((item) => (account === "all" || item.accountId === account) && (kind === "all" || item.kind === kind) && (scope === "all" || (scope === "investment") === isInvestmentTransaction(item)) && (!query || `${item.category} ${item.note} ${item.payee}`.toLocaleLowerCase("it").includes(query.toLocaleLowerCase("it")))), [transactions, account, kind, postingStatus, scope, query]);
   const rows = useMemo(() => filterTransactionsByPeriod(filteredTransactions, periodMode === "month" ? { month } : { from: dateFrom, to: dateTo })
@@ -115,9 +116,9 @@ function Transactions({ accounts, transactions, openNew, openTransfer, onEdit, o
       <label>Contabilizzazione<select value={postingStatus} onChange={(event) => setPostingStatus(event.target.value)}><option value="all">Tutti</option><option value="posted">Contabilizzati</option><option value="pending">Da contabilizzare</option></select><ChevronDown /></label>
       <label>Ambito<select value={scope} onChange={(event) => setScope(event.target.value)}><option value="all">Tutti</option><option value="ordinary">Classici</option><option value="investment">Investimenti</option></select><ChevronDown /></label>
       <label>Periodo<select value={periodMode} onChange={(event) => setPeriodMode(event.target.value)}><option value="month">Mese</option><option value="range">Intervallo date</option></select><ChevronDown /></label>
-      {periodMode === "month" ? <label>Mese<input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label> : <>
-        <label className="date-filter">Dal<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
-        <label className="date-filter">Al<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
+      {periodMode === "month" ? <div className="month-filter"><label>Mese<input type="month" value={month} onInput={syncNativeDateValue(setMonth)} onChange={syncNativeDateValue(setMonth)} /></label><button type="button" className="ghost" onClick={() => setMonth("")} disabled={!month}>Ripristina</button></div> : <>
+        <label className="date-filter">Dal<input type="date" value={dateFrom} onInput={syncNativeDateValue(setDateFrom)} onChange={syncNativeDateValue(setDateFrom)} /></label>
+        <label className="date-filter">Al<input type="date" value={dateTo} onInput={syncNativeDateValue(setDateTo)} onChange={syncNativeDateValue(setDateTo)} /></label>
       </>}
     </div>
     <section className="panel movement-history"><header><div><h3>Movimenti</h3><span>{rows.length} risultati · Saldo movimenti <PrivateValue>{money(rows.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</PrivateValue></span></div><label>Elementi per pagina<div><select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>{[10, 15, 25].map((size) => <option key={size} value={size}>{size}</option>)}</select><ChevronDown size={15} /></div></label></header>{rows.length ? <>
