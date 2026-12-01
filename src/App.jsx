@@ -63,6 +63,38 @@ function TransactionList({ items, accounts, actions, onSelect }) {
   </article>)}</div>;
 }
 
+function TransactionTable({ items, accounts, actions }) {
+  const names = new Map(accounts.map((item) => [item.id, item.name]));
+  return <div className="movement-table" role="table" aria-label="Movimenti">
+    <div role="rowgroup">
+      <div className="movement-table-head" role="row">
+        <span role="columnheader">Data</span>
+        <span role="columnheader">Tipo</span>
+        <span role="columnheader">Descrizione</span>
+        <span role="columnheader">Importo</span>
+        <span role="columnheader">Azioni</span>
+      </div>
+      {items.map((item) => <div className="movement-table-row" role="row" key={item.id}>
+        <time role="cell" dateTime={item.date}>{dateLabel(item.date)}</time>
+        <span role="cell" className={`movement-type ${item.kind}`}>
+          {item.kind === "income" ? "Entrata" : "Uscita"}
+        </span>
+        <span role="cell" className="movement-table-description">
+          <strong>{item.payee || item.category}</strong>
+          <small>{item.category} · {names.get(item.accountId) || "Conto rimosso"}{item.paymentType ? ` · ${paymentTypeLabel(item.paymentType)}` : ""}{item.isTransfer ? " · Trasferimento" : ""}{item.isPosted === false ? " · Da contabilizzare" : ""}</small>
+          {item.note && <small className="movement-note">{item.note}</small>}
+        </span>
+        <strong role="cell" className={item.kind}><PrivateValue>{money(item.amount)}</PrivateValue></strong>
+        <span role="cell" className="movement-table-actions">
+          <button type="button" className="icon-button" title="Modifica" aria-label="Modifica movimento" onClick={() => actions.edit(item)}><Pencil size={17} /></button>
+          <button type="button" className="icon-button" title="Duplica" aria-label="Duplica movimento" onClick={() => actions.duplicate(item)}><Copy size={17} /></button>
+          <button type="button" className="icon-button" title="Elimina" aria-label="Elimina movimento" onClick={() => actions.remove(item)}><Trash2 size={17} /></button>
+        </span>
+      </div>)}
+    </div>
+  </div>;
+}
+
 function Transactions({ accounts, transactions, openNew, openTransfer, onEdit, onRemove }) {
   const [query, setQuery] = useState(""), [account, setAccount] = useState("all"), [kind, setKind] = useState("all"), [postingStatus, setPostingStatus] = useState("all"), [scope, setScope] = useState("ordinary"), [periodMode, setPeriodMode] = useState("month"), [month, setMonth] = useState(""), [dateFrom, setDateFrom] = useState(""), [dateTo, setDateTo] = useState("");
   const [pageSize, setPageSize] = useState(10), [page, setPage] = useState(1);
@@ -88,9 +120,9 @@ function Transactions({ accounts, transactions, openNew, openTransfer, onEdit, o
         <label className="date-filter">Al<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
       </>}
     </div>
-    <section className="panel list-panel"><header><strong>{rows.length} risultati</strong><span>Saldo movimenti <PrivateValue>{money(rows.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</PrivateValue></span></header>{rows.length ? <>
-      <TransactionList items={visibleRows} accounts={accounts} actions={{ edit: onEdit, duplicate: (item) => onEdit(item, true), remove: onRemove }} />
-      <div className="pagination"><div className="pagination-info"><span>Pagina {currentPage} di {pageCount}</span><label>Elementi per pagina<select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>{[10, 15, 25].map((size) => <option key={size} value={size}>{size}</option>)}</select></label></div><div className="pagination-actions"><button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} aria-label="Pagina precedente"><ChevronLeft size={18} /></button><button disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)} aria-label="Pagina successiva"><ChevronRight size={18} /></button></div></div>
+    <section className="panel movement-history"><header><div><h3>Movimenti</h3><span>{rows.length} risultati · Saldo movimenti <PrivateValue>{money(rows.reduce((sum, item) => sum + Number(item.amount || 0), 0))}</PrivateValue></span></div><label>Elementi per pagina<div><select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>{[10, 15, 25].map((size) => <option key={size} value={size}>{size}</option>)}</select><ChevronDown size={15} /></div></label></header>{rows.length ? <>
+      <TransactionTable items={visibleRows} accounts={accounts} actions={{ edit: onEdit, duplicate: (item) => onEdit(item, true), remove: onRemove }} />
+      <footer className="movement-pagination"><span>Pagina {currentPage} di {pageCount}</span><div><button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} aria-label="Pagina precedente"><ChevronLeft size={18} /></button><button disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)} aria-label="Pagina successiva"><ChevronRight size={18} /></button></div></footer>
     </> : <Empty>Nessun movimento corrisponde ai filtri.</Empty>}</section>
     <CashFlowChart transactions={filteredTransactions} referenceMonth={periodMode === "month" ? month : (dateFrom || dateTo).slice(0, 7)} valuesHidden={valuesHidden} includeTransfers={scope === "investment"} />
   </>;
