@@ -42,6 +42,7 @@ function PrivateAmount({ value, hidden }) {
 }
 
 export function ScheduleForm({ accounts, transactions, initial, onSave, onClose }) {
+  const [pendingSave, setPendingSave] = useState(null);
   const [form, setForm] = useState(() => ({
     name: initial?.name || "",
     accountId: initial?.accountId || accounts[0]?.id || "",
@@ -66,6 +67,7 @@ export function ScheduleForm({ accounts, transactions, initial, onSave, onClose 
   );
   const change = (key) => (event) => {
     const value = event.target.value;
+    setPendingSave(null);
     setForm((current) => key === "frequency" && value === "none"
       ? { ...current, frequency: value, recurrenceInterval: 1, endMode: "never", endDate: "", occurrenceCount: 1 }
       : { ...current, [key]: value });
@@ -87,7 +89,7 @@ export function ScheduleForm({ accounts, transactions, initial, onSave, onClose 
       initial.endDate !== endDate ||
       Number(initial.occurrenceCount || 0) !== occurrenceCount
     );
-    onSave({
+    const nextSchedule = {
       ...initial,
       ...form,
       amount: absoluteAmount === 0 ? 0 : form.kind === "expense" ? -absoluteAmount : absoluteAmount,
@@ -97,7 +99,12 @@ export function ScheduleForm({ accounts, transactions, initial, onSave, onClose 
       endDate,
       occurrenceCount,
       completedThrough: timingChanged ? "" : initial?.completedThrough || ""
-    });
+    };
+    if (timingChanged && initial?.completedThrough) {
+      setPendingSave(nextSchedule);
+      return;
+    }
+    onSave(nextSchedule);
   }
 
   return (
@@ -117,7 +124,13 @@ export function ScheduleForm({ accounts, transactions, initial, onSave, onClose 
         {form.frequency !== "none" && form.endMode === "count" && <label>Numero di eventi<input type="number" min="1" max="100000" step="1" value={form.occurrenceCount} onChange={change("occurrenceCount")} required /></label>}
       </div>
       <label>Note<textarea value={form.note} onChange={change("note")} maxLength="5000" rows="3" /></label>
-      <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Annulla</button><button className="primary">Salva pianificazione</button></div>
+      {pendingSave && <div className="notice warning" role="alert">La nuova ricorrenza reimposterà lo stato delle scadenze già completate, che potrebbero comparire nuovamente tra quelle da gestire.</div>}
+      <div className="modal-actions">
+        <button type="button" className="ghost" onClick={pendingSave ? () => setPendingSave(null) : onClose}>{pendingSave ? "Torna alle modifiche" : "Annulla"}</button>
+        {pendingSave
+          ? <button type="button" className="primary" onClick={() => onSave(pendingSave)}>Reimposta e salva</button>
+          : <button className="primary">Salva pianificazione</button>}
+      </div>
     </form>
   );
 }

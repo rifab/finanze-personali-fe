@@ -1,0 +1,7 @@
+{
+  "github.copilot.chat.commitMessageGeneration.instructions": [
+    {
+      "text": "Scrivi sempre il messaggio di commit in italiano. Mantieni, quando appropriato, il prefisso Conventional Commits (feat, fix, refactor, test, docs, chore), ma formula in italiano sia la descrizione sia l'eventuale corpo del messaggio. Sii conciso e descrivi il risultato principale delle modifiche incluse nel commit."
+    }
+  ]
+}

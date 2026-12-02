@@ -82,6 +82,7 @@ function InvestmentProductChart({ account, transactions, valuesHidden }) {
 export function InvestmentScheduleForm({ account, initial, onSave, onClose }) {
   const [error, setError] = useState("");
   const [daysOpen, setDaysOpen] = useState(false);
+  const [pendingSave, setPendingSave] = useState(null);
   const [form, setForm] = useState(() => ({
     name: initial?.name || "Piano di accumulo",
     product: initial?.product || "",
@@ -94,8 +95,12 @@ export function InvestmentScheduleForm({ account, initial, onSave, onClose }) {
     occurrenceCount: initial?.occurrenceCount || 1,
     note: initial?.note || ""
   }));
-  const change = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const change = (key) => (event) => {
+    setPendingSave(null);
+    setForm((current) => ({ ...current, [key]: event.target.value }));
+  };
   const toggleMonthDay = (day) => {
+    setPendingSave(null);
     setForm((current) => ({
       ...current,
       monthDays: current.monthDays.includes(day)
@@ -125,7 +130,7 @@ export function InvestmentScheduleForm({ account, initial, onSave, onClose }) {
       Number(initial.occurrenceCount || 0) !== occurrenceCount
     );
     const amount = Math.abs(Number(form.amount));
-    onSave({
+    const nextSchedule = {
       ...initial,
       name: form.name,
       accountId: account.id,
@@ -144,7 +149,12 @@ export function InvestmentScheduleForm({ account, initial, onSave, onClose }) {
       endDate,
       occurrenceCount,
       completedThrough: timingChanged ? "" : initial?.completedThrough || ""
-    });
+    };
+    if (timingChanged && initial?.completedThrough) {
+      setPendingSave(nextSchedule);
+      return;
+    }
+    onSave(nextSchedule);
   }
   return (
     <form onSubmit={submit}>
@@ -195,7 +205,13 @@ export function InvestmentScheduleForm({ account, initial, onSave, onClose }) {
       </div>
       <label>Note<textarea value={form.note} onChange={change("note")} maxLength="5000" rows="3" /></label>
       {error && <div className="notice error" role="alert">{error}</div>}
-      <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Annulla</button><button className="primary">Salva PAC</button></div>
+      {pendingSave && <div className="notice warning" role="alert">La nuova ricorrenza reimposterà lo stato degli acquisti già completati, che potrebbero comparire nuovamente tra quelli da registrare.</div>}
+      <div className="modal-actions">
+        <button type="button" className="ghost" onClick={pendingSave ? () => setPendingSave(null) : onClose}>{pendingSave ? "Torna alle modifiche" : "Annulla"}</button>
+        {pendingSave
+          ? <button type="button" className="primary" onClick={() => onSave(pendingSave)}>Reimposta e salva</button>
+          : <button className="primary">Salva PAC</button>}
+      </div>
     </form>
   );
 }
