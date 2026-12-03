@@ -7,12 +7,13 @@ service cloud.firestore {
 
     function validAccount() {
       let data = request.resource.data;
-      return data.keys().hasOnly(['name', 'type', 'currency', 'initialBalance', 'isInvestment', 'investmentType', 'investmentValue', 'investmentValueDate', 'archivedAt', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['name', 'type', 'currency', 'initialBalance', 'sortOrder', 'isInvestment', 'investmentType', 'investmentValue', 'investmentValueDate', 'archivedAt', 'createdAt', 'updatedAt'])
         && data.keys().hasAll(['name', 'type', 'currency', 'initialBalance', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 200
         && data.type in ['current', 'cash', 'savings', 'card', 'other']
         && data.currency == 'EUR'
         && data.initialBalance is number
+        && (!data.keys().hasAny(['sortOrder']) || (data.sortOrder is int && data.sortOrder >= 0))
         && (!data.keys().hasAny(['isInvestment', 'investmentType', 'investmentValue', 'investmentValueDate'])
           || (data.keys().hasAll(['isInvestment', 'investmentType', 'investmentValue', 'investmentValueDate'])
             && data.isInvestment is bool

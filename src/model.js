@@ -270,6 +270,8 @@ export function investmentSummary(accounts, transactions) {
 }
 
 export function sortAccountsByImportance(accounts) {
+  const hasManualOrder = accounts.length > 0 && accounts.every((account) => Number.isSafeInteger(account?.sortOrder) && account.sortOrder >= 0);
+  if (hasManualOrder) return [...accounts].sort((a, b) => a.sortOrder - b.sortOrder || String(a.name || "").localeCompare(String(b.name || ""), "it"));
   const rank = (account) => {
     const name = String(account?.name || "").trim().toLocaleLowerCase("it");
     if (name.includes("conto corrente postale")) return 0;

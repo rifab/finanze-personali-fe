@@ -28,6 +28,14 @@ export function saveAccount(uid, account) {
   return setDoc(doc(db, "users", uid, "financeAccounts", id), { ...data, updatedAt: serverTimestamp(), createdAt: data.createdAt || serverTimestamp() }, { merge: true });
 }
 
+export function saveAccountOrder(uid, accounts) {
+  const batch = writeBatch(db);
+  accounts.forEach((account, sortOrder) => {
+    batch.update(doc(db, "users", uid, "financeAccounts", account.id), { sortOrder, updatedAt: serverTimestamp() });
+  });
+  return batch.commit();
+}
+
 export function saveTransaction(uid, transaction) {
   const id = transaction.id;
   const { id: _id, ...data } = transaction;
@@ -89,7 +97,7 @@ export async function importFinanceCsv(uid, fileName, parsed, existingAccounts, 
   for (const name of parsed.accounts) {
     const key = name.toLocaleLowerCase("it");
     if (accountByName.has(key)) continue;
-    const account = { id: accountIdFor(name), name, type: "current", currency: "EUR", initialBalance: 0, ...(parsed.accountDefaults || {}) };
+    const account = { id: accountIdFor(name), name, type: "current", currency: "EUR", initialBalance: 0, sortOrder: existingAccounts.length + newAccounts.length, ...(parsed.accountDefaults || {}) };
     accountByName.set(key, account); newAccounts.push(account);
   }
   const rows = parsed.transactions.map((item) => ({ ...item, id: item.sourceId, accountId: accountByName.get(item.accountName.toLocaleLowerCase("it")).id, importId }))

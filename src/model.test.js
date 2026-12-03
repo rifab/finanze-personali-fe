@@ -169,6 +169,24 @@ test("ordina prima il conto corrente postale e ultimo il libretto postale", () =
   assert.deepEqual(ordered.map((item) => item.name), ["Conto corrente postale", "Carta", "Contanti", "Libretto postale"]);
 });
 
+test("rispetta l'ordine manuale dei conti quando è disponibile", () => {
+  const ordered = sortAccountsByImportance([
+    { name: "Conto corrente postale", sortOrder: 2 },
+    { name: "Libretto postale", sortOrder: 0 },
+    { name: "Contanti", sortOrder: 1 }
+  ]);
+  assert.deepEqual(ordered.map((item) => item.name), ["Libretto postale", "Contanti", "Conto corrente postale"]);
+});
+
+test("mantiene l'ordinamento predefinito finché non tutti i conti hanno un ordine manuale", () => {
+  const ordered = sortAccountsByImportance([
+    { name: "Libretto postale", sortOrder: 0 },
+    { name: "Contanti" },
+    { name: "Conto corrente postale" }
+  ]);
+  assert.deepEqual(ordered.map((item) => item.name), ["Conto corrente postale", "Contanti", "Libretto postale"]);
+});
+
 test("il riepilogo mensile esclude i trasferimenti da entrate e uscite", () => {
   assert.deepEqual(financeSummary(accounts, transactions, "2026-11"), { balance: 165, income: 80, expenses: 30, expenseCount: 1 });
 });
