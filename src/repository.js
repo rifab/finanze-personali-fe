@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "./firebase.js";
 import { normalizePaymentSchedule } from "./model.js";
 
@@ -34,6 +34,11 @@ export function saveAccountOrder(uid, accounts) {
     batch.update(doc(db, "users", uid, "financeAccounts", account.id), { sortOrder, updatedAt: serverTimestamp() });
   });
   return batch.commit();
+}
+
+export function setAccountArchived(uid, id, archivedAt) {
+  const archivedField = archivedAt ? { archivedAt } : { archivedAt: deleteField() };
+  return updateDoc(doc(db, "users", uid, "financeAccounts", id), { ...archivedField, updatedAt: serverTimestamp() });
 }
 
 export function saveTransaction(uid, transaction) {
@@ -92,15 +97,20 @@ export const removeSchedule = (uid, id) => deleteDoc(doc(db, "users", uid, "fina
 export async function importFinanceCsv(uid, fileName, parsed, existingAccounts, existingIds) {
   const source = parsed.source || "wallet-csv";
   const importId = `${source.replace(/[^a-z0-9-]/g, "")}-import-${Date.now()}`;
-  const accountByName = new Map(existingAccounts.map((item) => [item.name.toLocaleLowerCase("it"), item]));
+  const normalizeAccountName = (name) => String(name || "").trim().toLocaleLowerCase("it");
+  const archivedAccountNames = new Set(existingAccounts.filter((item) => item.archivedAt).map((item) => normalizeAccountName(item.name)));
+  const importedAccountNames = new Set([...(parsed.accounts || []), ...parsed.transactions.map((item) => item.accountName)].map(normalizeAccountName));
+  const archivedImportName = [...importedAccountNames].find((name) => archivedAccountNames.has(name));
+  if (archivedImportName) throw new Error("Il CSV contiene un conto chiuso. Riattivalo prima di importare nuovi movimenti.");
+  const accountByName = new Map(existingAccounts.map((item) => [normalizeAccountName(item.name), item]));
   const newAccounts = [];
   for (const name of parsed.accounts) {
-    const key = name.toLocaleLowerCase("it");
+    const key = normalizeAccountName(name);
     if (accountByName.has(key)) continue;
     const account = { id: accountIdFor(name), name, type: "current", currency: "EUR", initialBalance: 0, sortOrder: existingAccounts.length + newAccounts.length, ...(parsed.accountDefaults || {}) };
     accountByName.set(key, account); newAccounts.push(account);
   }
-  const rows = parsed.transactions.map((item) => ({ ...item, id: item.sourceId, accountId: accountByName.get(item.accountName.toLocaleLowerCase("it")).id, importId }))
+  const rows = parsed.transactions.map((item) => ({ ...item, id: item.sourceId, accountId: accountByName.get(normalizeAccountName(item.accountName)).id, importId }))
     .filter((item) => !existingIds.has(item.id));
   const operations = [
     ...newAccounts.map((item) => ({ kind: "account", item })),

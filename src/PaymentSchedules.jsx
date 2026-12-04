@@ -153,9 +153,10 @@ function NotificationPanel({ permission, onEnable }) {
   );
 }
 
-export default function PaymentSchedules({ accounts, transactions, schedules, valuesHidden, notificationPermission, onEnableNotifications, onNew, onEdit, onDelete, onComplete, onRecord }) {
+export default function PaymentSchedules({ accounts, activeAccounts = accounts, transactions, schedules, valuesHidden, notificationPermission, onEnableNotifications, onNew, onEdit, onDelete, onComplete, onRecord }) {
   const referenceDate = today();
   const accountNames = new Map(accounts.map((item) => [item.id, item.name]));
+  const archivedAccountIds = new Set(accounts.filter((item) => item.archivedAt).map((item) => item.id));
   const rows = schedules
     .map((item) => ({ item, state: paymentScheduleState(item, referenceDate) }))
     .sort((a, b) => {
@@ -169,7 +170,7 @@ export default function PaymentSchedules({ accounts, transactions, schedules, va
     <>
       <header className="page-heading">
         <div><p className="eyebrow">SCADENZE</p><h1>Pianificazioni</h1><p>Pagamenti, accrediti e acquisti ricorrenti con promemoria alla scadenza.</p></div>
-        <button className="primary" disabled={!accounts.length} onClick={onNew}><CalendarClock size={18} />Nuova pianificazione</button>
+        <button className="primary" disabled={!activeAccounts.length} onClick={onNew}><CalendarClock size={18} />Nuova pianificazione</button>
       </header>
       <NotificationPanel permission={notificationPermission} onEnable={onEnableNotifications} />
       <section className="schedule-summary">
@@ -200,7 +201,7 @@ export default function PaymentSchedules({ accounts, transactions, schedules, va
                   {displayedDue && <time dateTime={displayedDue}>{shortDateLabel(displayedDue)}</time>}
                 </div>
                 <div className="schedule-actions">
-                  {displayedDue && <button className="complete-button" onClick={() => onRecord(item, displayedDue)}><ReceiptText size={17} />{item.scheduleType === "investment" ? "Registra acquisto" : "Registra movimento"}</button>}
+                  {displayedDue && <button className="complete-button" disabled={archivedAccountIds.has(item.accountId)} title={archivedAccountIds.has(item.accountId) ? "Riattiva il conto per registrare questo evento." : undefined} onClick={() => onRecord(item, displayedDue)}><ReceiptText size={17} />{item.scheduleType === "investment" ? "Registra acquisto" : "Registra movimento"}</button>}
                   {firstDue && <button className="icon-button" title="Segna eseguito senza movimento" aria-label={`Segna eseguita la scadenza di ${item.name} senza creare un movimento`} onClick={() => onComplete(item, firstDue)}><Check size={17} /></button>}
                   <button className="icon-button" title="Modifica" aria-label={`Modifica ${item.name}`} onClick={() => onEdit(item)}><Pencil size={17} /></button>
                   <button className="icon-button" title="Elimina" aria-label={`Elimina ${item.name}`} onClick={() => onDelete(item)}><Trash2 size={17} /></button>

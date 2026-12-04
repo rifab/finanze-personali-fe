@@ -355,7 +355,7 @@ function InvestmentOperations({ account, transactions, valuesHidden, onEdit, onD
                     </strong>
                     <span role="cell" className="investment-table-actions">
                       <button type="button" className="icon-button" onClick={() => onEdit(account, item)} aria-label={`Modifica ${item.payee || "operazione"}`} title="Modifica"><Pencil size={17} /></button>
-                      <button type="button" className="icon-button" onClick={() => onDuplicate(account, item)} aria-label={`Duplica ${item.payee || "operazione"}`} title="Duplica"><Copy size={17} /></button>
+                      {!account.archivedAt && <button type="button" className="icon-button" onClick={() => onDuplicate(account, item)} aria-label={`Duplica ${item.payee || "operazione"}`} title="Duplica"><Copy size={17} /></button>}
                       <button type="button" className="icon-button" onClick={() => onDelete(item)} aria-label={`Elimina ${item.payee || "operazione"}`} title="Elimina"><Trash2 size={17} /></button>
                     </span>
                   </div>
@@ -450,17 +450,20 @@ function InvestmentDetail({ account, transactions, valuesHidden, onBack, onEdit,
           <p>Storico del capitale movimentato, senza quotazioni di mercato.</p>
         </div>
         <div className="investment-detail-actions">
-          <button type="button" className="primary" onClick={() => onNewTransaction(account)}>
-            <BriefcaseBusiness size={18} />Nuova operazione
-          </button>
-          <button type="button" className="ghost" onClick={() => onManageSchedules(account)}>
-            <Repeat2 size={17} />Piani di accumulo
-          </button>
+          {!account.archivedAt && <>
+            <button type="button" className="primary" onClick={() => onNewTransaction(account)}>
+              <BriefcaseBusiness size={18} />Nuova operazione
+            </button>
+            <button type="button" className="ghost" onClick={() => onManageSchedules(account)}>
+              <Repeat2 size={17} />Piani di accumulo
+            </button>
+          </>}
           <button type="button" className="ghost" onClick={() => onEdit(account)}>
             <Pencil size={17} />Modifica conto
           </button>
         </div>
       </header>
+      {account.archivedAt && <p className="notice warning">Conto chiuso: riattivalo dalla pagina Conti per registrare nuove operazioni o gestire i PAC.</p>}
 
       <section className="investment-summary investment-detail-summary">
         <article className="panel">
