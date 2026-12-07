@@ -1,15 +1,23 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArchiveRestore, ArrowDownCircle, ArrowRightLeft, ArrowUpCircle, BarChart3, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Copy, CreditCard, Database, Download, Eye, EyeOff, FileUp, Landmark, LogOut, Menu, Moon, MoveDown, MoveUp, Pencil, ReceiptText, Search, Sun, TrendingUp, Trash2, Upload, WalletCards, X } from "lucide-react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownCircle, ArrowRightLeft, ArrowUpCircle, BarChart3, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Coins, Copy, Database, Eye, EyeOff, Landmark, LogOut, Menu, Moon, Pencil, ReceiptText, Search, Sun, TrendingUp, Trash2, WalletCards, X } from "lucide-react";
 import { login, logout, observeSession } from "./auth.js";
 import { firebaseConfigured } from "./firebase.js";
-import { accountBalance, accountPendingAmount, accountTypes, categoryExpensePeriods, categoryTotals, compareTransactionsByRecency, createAccountTransfer, createInvestmentTransaction, dateLabel, duplicateTransaction, duePaymentCount, filterTransactionsByPeriod, filterTransactionsByPostingStatus, financeSummary, investmentActivity, investmentTransactionDraft, investmentTypes, isInvestmentTransaction, money, paymentTypeLabel, paymentTypeLabels, scheduledTransactionDraft, sortAccountsByImportance, today, uid, wealthHistory } from "./model.js";
-import { csvFileError, parseTradeRepublicCsv, parseWalletCsv } from "./csv.js";
-import { importWallet, observeFinance, removeSchedule, removeTransactions, saveAccount, saveAccountOrder, saveAccountTransfer, saveSchedule, saveScheduledTransaction, saveTransaction, setAccountArchived } from "./repository.js";
+import { accountTypes, categoryExpensePeriods, compareTransactionsByRecency, createAccountTransfer, createInvestmentTransaction, dateLabel, duplicateTransaction, duePaymentCount, filterTransactionsByPeriod, filterTransactionsByPostingStatus, investmentTransactionDraft, investmentTypes, isInvestmentTransaction, money, paymentTypeLabel, paymentTypeLabels, scheduledTransactionDraft, sortAccountsByImportance, today, uid } from "./model.js";
+import { saveAccount, saveAccountOrder, setAccountArchived } from "./repository.js";
 import PaymentSchedules, { ScheduleForm } from "./PaymentSchedules.jsx";
 import Investments, { InvestmentScheduleForm, InvestmentSchedules } from "./Investments.jsx";
 import PwaUpdatePrompt from "./PwaUpdatePrompt.jsx";
 import CashFlowChart from "./CashFlowChart.jsx";
-import { CategoryExpenseTrendChart, LineTrendChart } from "./TrendCharts.jsx";
+import { CategoryExpenseTrendChart } from "./TrendCharts.jsx";
+import Dashboard, { IncomeExpensePieChart } from "./Dashboard.jsx";
+import Accounts from "./Accounts.jsx";
+import DataAndBackup from "./DataAndBackup.jsx";
+import { ConnectionStatus, Empty, Modal, OperationIssue, PrivacyContext, PrivateValue } from "./Ui.jsx";
+import { financeErrorDetails, recordFinanceError } from "./financeErrors.js";
+import useFinanceData from "./hooks/useFinanceData.js";
+import useOnlineStatus from "./hooks/useOnlineStatus.js";
+import useSchedules from "./hooks/useSchedules.js";
+import useTransactions from "./hooks/useTransactions.js";
 
 const nav = [
   ["dashboard", "Panoramica", BarChart3],
@@ -20,12 +28,6 @@ const nav = [
   ["data", "Dati e backup", Database]
 ];
 
-const PrivacyContext = createContext(false);
-function PrivateValue({ children }) {
-  const hidden = useContext(PrivacyContext);
-  return <span className={`private-value${hidden?" hidden":""}`} aria-label={hidden?"Valore nascosto":undefined}>{hidden?"••••••":children}</span>;
-}
-
 function Login() {
   const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   async function submit(event) {
@@ -35,55 +37,6 @@ function Login() {
   return <main className="login-page"><section className="login-card"><div className="brand-icon"><WalletCards/></div><p className="eyebrow">ARCHIVIO PRIVATO</p><h1>Finanze personali</h1><p>Conti, entrate e spese in un unico spazio.</p>{!firebaseConfigured?<div className="notice error">Configura le variabili Firebase nel file <code>.env</code>.</div>:<form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(event)=>setEmail(event.target.value)} autoComplete="username" required/></label><label>Password<input type="password" value={password} onChange={(event)=>setPassword(event.target.value)} autoComplete="current-password" required/></label>{error&&<div className="notice error" role="alert">{error}</div>}<button className="primary wide" disabled={busy}>{busy?"Accesso…":"Accedi"}</button></form>}<small>v{__APP_VERSION__}</small></section></main>;
 }
 
-function Empty({ children }) { return <div className="empty"><WalletCards size={34}/><p>{children}</p></div>; }
-function Kpi({ label, value, detail, icon: Icon, tone, onClick }) { const content=<><div><span>{label}</span><strong><PrivateValue>{value}</PrivateValue></strong><small>{detail}</small></div><Icon size={23}/></>;return onClick?<button type="button" className={`kpi ${tone} clickable`} onClick={onClick}>{content}</button>:<article className={`kpi ${tone}`}>{content}</article>; }
-
-function IncomeExpensePieChart({ income, expenses, emptyMessage = "Nessuna entrata o uscita nel mese corrente." }) {
-  const valuesHidden = useContext(PrivacyContext);
-  const total = income + expenses;
-  if (!total) return <Empty>{emptyMessage}</Empty>;
-  const incomeShare = income / total * 100;
-  const expenseShare = 100 - incomeShare;
-  const chartLabel = valuesHidden
-    ? "Proporzioni di entrate e uscite nascoste"
-    : `Entrate ${Math.round(incomeShare)}%, uscite ${Math.round(expenseShare)}%`;
-  return <div className={`monthly-pie-layout${valuesHidden?" values-hidden":""}`}>
-    <div className="monthly-pie" role="img" aria-label={chartLabel} style={valuesHidden?undefined:{"--income-share":`${incomeShare}%`}} />
-    <ul className="monthly-pie-legend">
-      <li className="income"><span>Entrate</span><strong><PrivateValue>{money(income)}</PrivateValue></strong><small><PrivateValue>{`${Math.round(incomeShare)}%`}</PrivateValue></small></li>
-      <li className="expenses"><span>Uscite</span><strong><PrivateValue>{money(expenses)}</PrivateValue></strong><small><PrivateValue>{`${Math.round(expenseShare)}%`}</PrivateValue></small></li>
-    </ul>
-  </div>;
-}
-
-function Dashboard({ accounts, transactions, schedules, onNavigate, onTransfer, onNewSchedule, onOpenTransaction }) {
-  const activeAccounts=accounts.filter((account)=>!account.archivedAt);
-  const valuesHidden = useContext(PrivacyContext);
-  const month = today().slice(0, 7), summary = financeSummary(accounts, transactions, month);
-  const wealthPeriods = wealthHistory(accounts, transactions, month);
-  const recent = [...transactions].sort(compareTransactionsByRecency).slice(0, 6);
-  const monthExpenses = transactions.filter((item)=>item.date?.startsWith(month));
-  const categories = categoryTotals(monthExpenses).slice(0, 6), maximum = categories[0]?.amount || 1;
-  const scheduledDue = duePaymentCount(schedules, today());
-  return <><header className="page-heading"><div><p className="eyebrow">QUESTO MESE</p><h1>Panoramica</h1><p>Situazione aggiornata di conti e movimenti contabilizzati.</p></div><div className="page-heading-actions"><button className="ghost" disabled={activeAccounts.length<2} onClick={onTransfer}><ArrowRightLeft size={18}/>Sposta fondi</button><button className="primary" disabled={!activeAccounts.length} onClick={()=>onNavigate("transactions",true)}><ReceiptText size={18}/>Nuovo movimento</button><button className="ghost" disabled={!activeAccounts.length} onClick={onNewSchedule}><CalendarClock size={18}/>Nuova pianificazione</button></div></header>{scheduledDue>0&&<button className="due-alert" onClick={()=>onNavigate("schedules")}><CalendarClock/><span><strong>{scheduledDue} {scheduledDue===1?"scadenza da gestire":"scadenze da gestire"}</strong><small>Apri le pianificazioni per controllare le scadenze.</small></span></button>}<section className="kpi-grid"><Kpi label="Patrimonio storico" value={money(summary.balance)} detail={`${accounts.length} conti`} icon={WalletCards} tone="green" onClick={()=>onNavigate("accounts")}/><Kpi label="Entrate" value={money(summary.income)} detail="trasferimenti esclusi" icon={ArrowUpCircle} tone="blue"/><Kpi label="Uscite" value={money(summary.expenses)} detail={`${summary.expenseCount} ${summary.expenseCount===1?"movimento":"movimenti"} nel mese`} icon={ArrowDownCircle} tone="orange"/></section><section className="dashboard-grid"><article className="panel"><header><div><h2>Entrate e uscite</h2><p>Mese corrente · trasferimenti esclusi</p></div></header><IncomeExpensePieChart income={summary.income} expenses={summary.expenses}/></article><article className="panel"><header><div><h2>Spese per categoria</h2><p>Mese corrente</p></div></header>{categories.length?<div className="category-bars">{categories.map((item)=><div key={item.label}><span>{item.label}</span><div><i style={{width:`${item.amount/maximum*100}%`}}/></div><strong><PrivateValue>{money(item.amount)}</PrivateValue></strong></div>)}</div>:<Empty>Nessuna spesa nel mese corrente.</Empty>}</article><article className="panel dashboard-recent"><header><div><h2>Movimenti recenti</h2><p>Ultime operazioni registrate</p></div><button className="text-button" onClick={()=>onNavigate("transactions")}>Vedi tutti</button></header>{recent.length?<TransactionList items={recent} accounts={accounts} onSelect={onOpenTransaction}/>:<Empty>Nessun movimento registrato.</Empty>}</article></section><LineTrendChart title="Andamento del patrimonio" subtitle="Ultimi 12 mesi · liquidità e capitale netto storico investito" periods={wealthPeriods} series={[{label:"Patrimonio",values:wealthPeriods.map((item)=>item.total),color:"var(--primary)"},{label:"Liquidità",values:wealthPeriods.map((item)=>item.liquidity),color:"var(--blue)"},{label:"Investimenti",values:wealthPeriods.map((item)=>item.investments),color:"var(--orange)"}]} valuesHidden={valuesHidden} emptyMessage="Nessun dato disponibile per ricostruire il patrimonio."/></>;
-}
-
-function TransactionList({ items, accounts, actions, onSelect }) {
-  const names = new Map(accounts.map((item) => [item.id, item.name]));
-  return <div className="transaction-list">{items.map((item) => <article className={`transaction-row${actions ? " has-actions" : ""}${onSelect ? " selectable" : ""}`} key={item.id} role={onSelect?"button":undefined} tabIndex={onSelect?0:undefined} onClick={onSelect?()=>onSelect(item):undefined} onKeyDown={onSelect?(event)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();onSelect(item);}}:undefined}>
-    <time dateTime={item.date}>{dateLabel(item.date)}</time>
-    <div className="movement-description">
-      <div className={`movement-icon ${item.kind}`}>{item.kind === "income" ? <ArrowUpCircle /> : <ArrowDownCircle />}</div>
-      <div className="movement-main"><strong>{item.payee || item.category}</strong><span>{item.category} · {names.get(item.accountId) || "Conto rimosso"}{item.paymentType ? ` · ${paymentTypeLabel(item.paymentType)}` : ""}{item.isTransfer ? " · Trasferimento" : ""}{item.isPosted === false ? " · Da contabilizzare" : ""}</span>{item.note && <small className="movement-note">{item.note}</small>}</div>
-    </div>
-    <strong className={item.kind}><PrivateValue>{money(item.amount)}</PrivateValue></strong>
-    {actions && <div className="row-actions">
-      <button title="Modifica" aria-label="Modifica movimento" onClick={() => actions.edit(item)}><Pencil size={16} /></button>
-      <button title="Duplica" aria-label="Duplica movimento" onClick={() => actions.duplicate(item)}><Copy size={16} /></button>
-      <button title="Elimina" aria-label="Elimina movimento" onClick={() => actions.remove(item)}><Trash2 size={16} /></button>
-    </div>}
-  </article>)}</div>;
-}
 
 function TransactionTable({ items, accounts, actions }) {
   const names = new Map(accounts.map((item) => [item.id, item.name]));
@@ -162,87 +115,6 @@ function Transactions({ accounts, transactions, openNew, openTransfer, onEdit, o
     <CashFlowChart transactions={filteredTransactions} referenceMonth={chartReferenceMonth} valuesHidden={valuesHidden} includeTransfers={scope === "investment"} />
     <CategoryExpenseTrendChart data={categoryTrend} valuesHidden={valuesHidden} includeTransfers={scope === "investment"}/>
   </>;
-}
-
-function Accounts({ accounts, archivedAccounts, transactions, schedules, onNew, onEdit, onArchive, onRestore, onMove, reordering }) {
-  const [showArchived, setShowArchived] = useState(false);
-  const visibleAccounts = showArchived ? archivedAccounts : accounts;
-  return <>
-    <header className="page-heading">
-      <div><p className="eyebrow">DISPONIBILITÀ</p><h1>{showArchived ? "Conti chiusi" : "Conti"}</h1><p>{showArchived ? "Conti disabilitati; movimenti e storico restano conservati." : "I saldi sono calcolati dal saldo iniziale e dai movimenti contabilizzati."}</p></div>
-      <div className="page-heading-actions">
-        <button type="button" className="ghost closed-accounts-toggle" aria-pressed={showArchived} onClick={() => setShowArchived((current) => !current)}><Archive size={18}/>{showArchived ? `Conti attivi (${accounts.length})` : `Conti chiusi (${archivedAccounts.length})`}</button>
-        <button type="button" className="primary" onClick={onNew}><Landmark size={18}/>Nuovo conto</button>
-      </div>
-    </header>
-    {visibleAccounts.length ? <section className="account-grid">{visibleAccounts.map((item,index)=>{
-      const count=transactions.filter((row)=>row.accountId===item.id).length,scheduleCount=schedules.filter((row)=>row.accountId===item.id).length,balance=accountBalance(item,transactions),pending=accountPendingAmount(item,transactions),invested=item.isInvestment?investmentActivity(item.id,transactions).netInvested:0;
-      return <article className="panel account-card" key={item.id}>
-        <div className="account-icon"><CreditCard/></div>
-        <div><span>{accountTypes[item.type]||accountTypes.other}{item.isInvestment?` · ${investmentTypes[item.investmentType]||investmentTypes.other}`:""}</span><h2>{item.name}</h2><strong><PrivateValue>{money(balance)}</PrivateValue></strong>{item.isInvestment&&<small className="account-invested" title="Capitale netto storico calcolato da acquisti meno vendite; non rappresenta il valore di mercato attuale.">Capitale netto investito (storico) <PrivateValue>{money(invested)}</PrivateValue></small>}{pending!==0&&<small className="account-pending">Da contabilizzare <PrivateValue>{money(pending)}</PrivateValue> · saldo previsto <PrivateValue>{money(balance+pending)}</PrivateValue></small>}<small>{count} movimenti · {scheduleCount} pianificazioni · saldo iniziale <PrivateValue>{money(item.initialBalance)}</PrivateValue></small></div>
-        <div className="row-actions">
-          {!showArchived&&<><button type="button" title="Sposta conto su" aria-label={`Sposta ${item.name} su`} disabled={reordering||index===0} onClick={()=>onMove(item.id,-1)}><MoveUp size={17}/></button><button type="button" title="Sposta conto giù" aria-label={`Sposta ${item.name} giù`} disabled={reordering||index===accounts.length-1} onClick={()=>onMove(item.id,1)}><MoveDown size={17}/></button></>}
-          <button type="button" title="Modifica" aria-label={`Modifica ${item.name}`} onClick={()=>onEdit(item)}><Pencil size={17}/></button>
-          {showArchived
-            ? <button type="button" title="Riattiva conto" aria-label={`Riattiva ${item.name}`} onClick={()=>onRestore(item)}><ArchiveRestore size={17}/></button>
-            : <button type="button" title="Disabilita conto" aria-label={`Disabilita ${item.name}`} onClick={()=>onArchive(item)}><Archive size={17}/></button>}
-        </div>
-      </article>;
-    })}</section> : <Empty>{showArchived ? "Non ci sono conti chiusi." : archivedAccounts.length ? "Non ci sono conti attivi. Riattiva un conto chiuso o creane uno nuovo." : "Crea il primo conto o importalo dal CSV Wallet."}</Empty>}
-  </>;
-}
-
-function DataAndBackup({ uid: userId, accounts, transactions, imports, schedules, notify, onUpdateBlockChange }) {
-  const walletInput=useRef(null), tradeInput=useRef(null), [pending,setPending]=useState(null), [busy,setBusy]=useState(false), [error,setError]=useState(""), [errorSource,setErrorSource]=useState("");
-  const activeAccounts=accounts.filter((item)=>!item.archivedAt);
-  const tradeAccountDefault=activeAccounts.find((item)=>String(item.name||"").toLocaleLowerCase("it").replace(/[^a-z0-9]/g,"")==="traderepublic")?.id||"__new__";
-  const [tradeAccountId,setTradeAccountId]=useState(tradeAccountDefault);
-  useEffect(()=>{onUpdateBlockChange(Boolean(pending||busy));return()=>onUpdateBlockChange(false);},[pending,busy,onUpdateBlockChange]);
-  async function choose(event,source){const file=event.target.files?.[0];event.target.value="";if(!file)return;const issue=csvFileError(file);if(issue){setError(issue);setErrorSource(source);return;}try{setError("");setErrorSource("");const target=activeAccounts.find((item)=>item.id===tradeAccountId);const parsed=source==="trade-republic"?parseTradeRepublicCsv(await file.text(),target?.name||"Trade Republic"):parseWalletCsv(await file.text());const ids=new Set(transactions.map((item)=>item.id));setPending({file,source,parsed,target,duplicates:parsed.transactions.filter((item)=>ids.has(item.sourceId)).length});}catch(reason){setError(reason.message||"Impossibile leggere il CSV.");setErrorSource(source);}}
-  async function confirm(){setBusy(true);setError("");try{const result=await importWallet(userId,pending.file.name,pending.parsed,accounts,new Set(transactions.map((item)=>item.id)));notify(`Importati ${result.imported} movimenti e ${result.accounts} conti. ${result.duplicates} duplicati ignorati.`);setPending(null);}catch(reason){setError(reason.message||"Importazione non riuscita.");}finally{setBusy(false);}}
-  function download(){const data={version:1,exportedAt:new Date().toISOString(),accounts,transactions,imports,schedules};const clean=JSON.parse(JSON.stringify(data,(key,value)=>["ownerUid"].includes(key)?undefined:value));const blob=new Blob([`${JSON.stringify(clean,null,2)}\n`],{type:"application/json"});const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=`finanze-personali-backup-${today()}.json`;link.click();URL.revokeObjectURL(url);}
-  return <><header className="page-heading"><div><p className="eyebrow">GESTIONE ARCHIVIO</p><h1>Dati e backup</h1><p>Importa i movimenti da Wallet o Trade Republic e conserva una copia del tuo archivio.</p></div></header><div className="data-section-heading"><div><p className="eyebrow">IMPORTAZIONE CSV</p><h2>Scegli la provenienza</h2><p>Controlla il contenuto prima di scrivere nel tuo archivio.</p></div></div><section className="import-layout"><article className="panel drop-card"><div className="upload-icon"><Upload/></div><h2>Wallet by BudgetBakers</h2><p>CSV con separatore punto e virgola, massimo 10 MB. I conti mancanti vengono creati automaticamente.</p><button className="primary" onClick={()=>walletInput.current?.click()}><FileUp size={18}/>Scegli CSV Wallet</button><input ref={walletInput} hidden type="file" accept=".csv,text/csv" onChange={(event)=>choose(event,"wallet")}/>{error&&errorSource==="wallet"&&<div className="notice error" role="alert">{error}</div>}</article><article className="panel drop-card"><div className="upload-icon trade"><TrendingUp/></div><h2>Trade Republic</h2><p>Ricostruisce la liquidità da versamenti, operazioni, commissioni, imposte e rendimenti realizzati.</p><label className="import-account">Conto di destinazione<select value={tradeAccountId} onChange={(event)=>setTradeAccountId(event.target.value)}><option value="__new__">Crea “Trade Republic” da 0 €</option>{activeAccounts.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="primary" onClick={()=>tradeInput.current?.click()}><FileUp size={18}/>Scegli CSV Trade</button><input ref={tradeInput} hidden type="file" accept=".csv,text/csv" onChange={(event)=>choose(event,"trade-republic")}/>{error&&errorSource==="trade-republic"&&<div className="notice error" role="alert">{error}</div>}</article></section><section className="panel import-history"><header><div><h2>Importazioni</h2><p>Storico delle operazioni completate</p></div></header>{imports.length?<ul>{[...imports].sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)).map((item)=><li key={item.id}><FileUp/><span><strong>{item.fileName}</strong><small>{item.source==="trade-republic-csv"?"Trade Republic":"Wallet"} · {item.newCount} nuovi · {item.duplicateCount} duplicati</small></span></li>)}</ul>:<Empty>Nessuna importazione effettuata.</Empty>}</section><div className="data-section-heading"><div><p className="eyebrow">SICUREZZA DEI DATI</p><h2>Backup</h2><p>Scarica una copia completa e leggibile del tuo archivio.</p></div></div><section className="backup-grid"><article className="panel backup-card"><Database/><div><h2>Archivio corrente</h2><p>{accounts.length} conti, {transactions.length} movimenti, {schedules.length} pianificazioni e {imports.length} importazioni registrate.</p></div></article><article className="panel backup-card"><Download/><div><h2>Backup JSON</h2><p>Esporta i dati senza modificare l’archivio online.</p><button className="primary" onClick={download}><Download size={18}/>Scarica backup</button></div></article></section>{pending&&<Modal title="Anteprima importazione" onClose={()=>!busy&&setPending(null)}><div className="preview-grid"><div><strong>{pending.parsed.transactions.length}</strong><span>Movimenti</span></div><div><strong><PrivateValue>{pending.source==="trade-republic"?money(pending.parsed.balance):pending.parsed.accounts.length}</PrivateValue></strong><span>{pending.source==="trade-republic"?"Saldo ricostruito":"Conti"}</span></div><div><strong><PrivateValue>{pending.source==="trade-republic"?money(pending.parsed.investment.netInvested):pending.parsed.categories.length}</PrivateValue></strong><span>{pending.source==="trade-republic"?"Capitale investito":"Categorie"}</span></div><div><strong>{pending.duplicates}</strong><span>Già presenti</span></div></div><p className="muted">Saranno aggiunti soltanto i movimenti non ancora presenti. I dati esistenti non verranno modificati.</p>{pending.source==="trade-republic"&&<p className="muted">Acquisti e vendite saranno movimenti patrimoniali, non entrate o spese. Il capitale storico sarà calcolato automaticamente dagli importi netti di acquisti e vendite.</p>}{pending.target&&Number(pending.target.initialBalance)!==0&&<div className="notice warning">Il conto selezionato ha un saldo iniziale diverso da zero: verrà sommato ai movimenti importati.</div>}{error&&<div className="notice error">{error}</div>}<div className="modal-actions"><button className="ghost" disabled={busy} onClick={()=>setPending(null)}>Annulla</button><button className="primary" disabled={busy} onClick={confirm}>{busy?"Importazione…":"Importa archivio"}</button></div></Modal>}</>;
-}
-
-function Modal({title,onClose,children,wide=false}) {
-  const dialogRef=useRef(null), onCloseRef=useRef(onClose);
-  onCloseRef.current=onClose;
-  useEffect(()=>{
-    const dialog=dialogRef.current, previousFocus=document.activeElement;
-    const appShell=dialog.closest(".app-shell");
-    const backgroundElements=appShell ? Array.from(appShell.children).filter((element)=>!element.contains(dialog)) : [];
-    const previousBackgroundStates=backgroundElements.map((element)=>({
-      element,
-      inert:element.hasAttribute("inert"),
-      ariaHidden:element.hasAttribute("aria-hidden")
-    }));
-    backgroundElements.forEach((element)=>{
-      element.setAttribute("inert","");
-      element.setAttribute("aria-hidden","true");
-    });
-    const focusableSelector='button:not([disabled]),input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
-    const focusable=()=>Array.from(dialog.querySelectorAll(focusableSelector)).filter((element)=>!element.closest("[hidden]"));
-    (dialog.querySelector("[autofocus]")||focusable()[0]||dialog).focus();
-    function handleKeyDown(event){
-      if(event.key==="Escape"){onCloseRef.current();return;}
-      if(event.key!=="Tab")return;
-      const elements=focusable();
-      if(!elements.length){event.preventDefault();dialog.focus();return;}
-      const first=elements[0],last=elements[elements.length-1];
-      if(event.shiftKey&&(document.activeElement===first||!dialog.contains(document.activeElement))){event.preventDefault();last.focus();}
-      else if(!event.shiftKey&&(document.activeElement===last||!dialog.contains(document.activeElement))){event.preventDefault();first.focus();}
-    }
-    document.addEventListener("keydown",handleKeyDown);
-    return()=>{
-      document.removeEventListener("keydown",handleKeyDown);
-      previousBackgroundStates.forEach(({element,inert,ariaHidden})=>{
-        if(!inert)element.removeAttribute("inert");
-        if(!ariaHidden)element.removeAttribute("aria-hidden");
-      });
-      if(previousFocus instanceof HTMLElement&&previousFocus.isConnected)previousFocus.focus();
-    };
-  },[]);
-  return <div className="modal-backdrop" onMouseDown={(event)=>event.target===event.currentTarget&&onClose()}><section ref={dialogRef} className={`modal${wide?" modal-wide":""}`} role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1}><header><h2 id="modal-title">{title}</h2><button className="icon-button" onClick={onClose} aria-label="Chiudi"><X/></button></header>{children}</section></div>;
 }
 
 function AccountForm({initial,onSave,onClose}) {
@@ -330,13 +202,21 @@ function InvestmentOperationForm({account,initial,lockType=false,onSave,onClose}
   </form>;
 }
 
-const browserNotificationPermission = () => typeof Notification === "undefined" ? "unsupported" : Notification.permission;
-
 export default function App() {
-  const [user,setUser]=useState(undefined),[accounts,setAccounts]=useState([]),[transactions,setTransactions]=useState([]),[imports,setImports]=useState([]),[schedules,setSchedules]=useState([]),[schedulesLoaded,setSchedulesLoaded]=useState(false),[view,setView]=useState("dashboard"),[menu,setMenu]=useState(false),[theme,setTheme]=useState(()=>localStorage.getItem("finance-theme")||"dark"),[modal,setModal]=useState(null),[toast,setToast]=useState(""),[notificationPermission,setNotificationPermission]=useState(browserNotificationPermission);
+  const [user,setUser]=useState(undefined),[view,setView]=useState("dashboard"),[menu,setMenu]=useState(false),[theme,setTheme]=useState(()=>localStorage.getItem("finance-theme")||"dark"),[modal,setModal]=useState(null),[toast,setToast]=useState("");
   const [valuesHidden,setValuesHidden]=useState(()=>localStorage.getItem("finance-values-hidden")==="true");
   const [accountsOrdering,setAccountsOrdering]=useState(false);
   const [pwaUpdateBlocked,setPwaUpdateBlocked]=useState(false);
+  const [operationIssue,setOperationIssue]=useState(null);
+  const reportOperationError=useCallback((reason,fallback,retry,context=fallback)=>{
+    const details=financeErrorDetails(reason,fallback);
+    recordFinanceError(reason,context);
+    setOperationIssue({...details,retry:details.retryable?retry:null});
+  },[]);
+  const finance=useFinanceData(user,reportOperationError);
+  const {accounts,transactions,imports,schedules,schedulesLoaded,transactionSync,syncError,reload:reloadFinance,upsertTransactions,removeLocalTransactions}=finance;
+  const transactionOperations=useTransactions(user?.uid,upsertTransactions,removeLocalTransactions);
+  const online=useOnlineStatus(()=>{setOperationIssue((current)=>current?.kind==="network"?null:current);setToast("Connessione ripristinata. Sincronizzazione in corso.");reloadFinance();});
   const menuRef=useRef(null);
   const orderedAccounts=useMemo(()=>sortAccountsByImportance(accounts),[accounts]);
   const activeAccounts=orderedAccounts.filter((account)=>!account.archivedAt);
@@ -344,10 +224,10 @@ export default function App() {
   const activeAccountIds=new Set(activeAccounts.map((account)=>account.id));
   const activeSchedules=schedules.filter((schedule)=>activeAccountIds.has(schedule.accountId));
   const scheduledDue=useMemo(()=>duePaymentCount(activeSchedules,today()),[activeSchedules]);
+  const scheduleOperations=useSchedules(user?.uid,{schedulesLoaded,scheduledDue,onNotice:setToast});
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem("finance-theme",theme);},[theme]);
   useEffect(()=>{localStorage.setItem("finance-values-hidden",String(valuesHidden));},[valuesHidden]);
-  useEffect(()=>{if(!firebaseConfigured){setUser(null);return;}return observeSession((next)=>{setUser(next);setSchedulesLoaded(false);if(!next){setAccounts([]);setTransactions([]);setImports([]);setSchedules([]);setModal(null);}});},[]);
-  useEffect(()=>{if(!user)return;const unsub=observeFinance(user.uid,setAccounts,setTransactions,setImports,(rows)=>{setSchedules(rows);setSchedulesLoaded(true);},()=>setToast("Sincronizzazione non riuscita."));return()=>unsub.forEach((fn)=>fn());},[user]);
+  useEffect(()=>{if(!firebaseConfigured){setUser(null);return;}return observeSession((next)=>{setUser(next);setOperationIssue(null);if(!next)setModal(null);});},[]);
   useEffect(()=>{
     if(!menu)return;
     const previousFocus=document.activeElement;
@@ -376,13 +256,14 @@ export default function App() {
     };
   },[menu]);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(""),5000);return()=>clearTimeout(timer);},[toast]);
-  useEffect(()=>{if(!user||!schedulesLoaded||scheduledDue===0||notificationPermission!=="granted")return;const key=`finance-schedule-notification-${user.uid}-${today()}`;if(localStorage.getItem(key))return;const show=async()=>{const options={body:`${scheduledDue} ${scheduledDue===1?"scadenza richiede":"scadenze richiedono"} la tua attenzione.`,icon:"/icon.svg",lang:"it-IT",tag:`finance-schedules-${today()}`};if(import.meta.env.PROD&&"serviceWorker" in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification("Pianificazioni in scadenza",options);}else new Notification("Pianificazioni in scadenza",options);localStorage.setItem(key,"shown");};show().catch(()=>{});},[user,schedulesLoaded,scheduledDue,notificationPermission]);
   if(user===undefined)return <><div className="loading">Caricamento…</div><PwaUpdatePrompt/></>;
   if(!user)return <><Login/><PwaUpdatePrompt/></>;
-  async function accountSave(item){try{const account={...item,id:item.id||uid("account")};if(!Number.isSafeInteger(account.sortOrder)&&orderedAccounts.every((row)=>Number.isSafeInteger(row.sortOrder)))account.sortOrder=orderedAccounts.length;await saveAccount(user.uid,account);setModal(null);setToast("Conto salvato.");}catch{setToast("Impossibile salvare il conto.");}}
-  async function moveAccount(accountId,offset){if(accountsOrdering)return;const from=activeAccounts.findIndex((item)=>item.id===accountId),to=from+offset;if(from<0||to<0||to>=activeAccounts.length)return;const reorderedActive=[...activeAccounts];[reorderedActive[from],reorderedActive[to]]=[reorderedActive[to],reorderedActive[from]];let activeIndex=0;const reorderedAccounts=orderedAccounts.map((item)=>item.archivedAt?item:reorderedActive[activeIndex++]);setAccountsOrdering(true);try{await saveAccountOrder(user.uid,reorderedAccounts);setToast("Ordine dei conti aggiornato.");}catch{setToast("Impossibile salvare l’ordine dei conti.");}finally{setAccountsOrdering(false);}}
-  async function archiveAccount(item){try{await setAccountArchived(user.uid,item.id,today());setModal(null);setToast("Conto disabilitato.");}catch{setToast("Impossibile disabilitare il conto.");}}
-  async function restoreAccount(item){try{await setAccountArchived(user.uid,item.id,null);setToast("Conto riattivato.");}catch{setToast("Impossibile riattivare il conto.");}}
+  if(!transactionSync.complete)return <><main className="loading history-loading"><div><div className="money-loader" aria-hidden="true"><Coins/><span>€</span><span>€</span><span>€</span></div><h1>Caricamento archivio</h1><p>Preparazione del patrimonio…</p>{syncError&&<><div className="notice error" role="alert">{syncError}</div><button className="primary" onClick={reloadFinance}>Riprova</button></>}</div></main><ConnectionStatus online={online}/><PwaUpdatePrompt/></>;
+  const showSuccess=(message)=>{setOperationIssue(null);setToast(message);};
+  async function accountSave(item){const account={...item,id:item.id||uid("account")};if(!Number.isSafeInteger(account.sortOrder)&&orderedAccounts.every((row)=>Number.isSafeInteger(row.sortOrder)))account.sortOrder=orderedAccounts.length;try{await saveAccount(user.uid,account);setModal(null);showSuccess("Conto salvato.");}catch(reason){reportOperationError(reason,"Impossibile salvare il conto.",()=>accountSave(account),"salvataggio conto");}}
+  async function moveAccount(accountId,offset){if(accountsOrdering)return;const from=activeAccounts.findIndex((item)=>item.id===accountId),to=from+offset;if(from<0||to<0||to>=activeAccounts.length)return;const reorderedActive=[...activeAccounts];[reorderedActive[from],reorderedActive[to]]=[reorderedActive[to],reorderedActive[from]];let activeIndex=0;const reorderedAccounts=orderedAccounts.map((item)=>item.archivedAt?item:reorderedActive[activeIndex++]);setAccountsOrdering(true);try{await saveAccountOrder(user.uid,reorderedAccounts);showSuccess("Ordine dei conti aggiornato.");}catch(reason){reportOperationError(reason,"Impossibile salvare l’ordine dei conti.",()=>moveAccount(accountId,offset),"ordinamento conti");}finally{setAccountsOrdering(false);}}
+  async function archiveAccount(item){try{await setAccountArchived(user.uid,item.id,today());setModal(null);showSuccess("Conto disabilitato.");}catch(reason){reportOperationError(reason,"Impossibile disabilitare il conto.",()=>archiveAccount(item),"disabilitazione conto");}}
+  async function restoreAccount(item){try{await setAccountArchived(user.uid,item.id,null);showSuccess("Conto riattivato.");}catch(reason){reportOperationError(reason,"Impossibile riattivare il conto.",()=>restoreAccount(item),"riattivazione conto");}}
   function openNewTransaction(){if(!activeAccounts.length){setToast("Riattiva un conto per registrare nuovi movimenti.");return;}setModal({type:"transaction"});}
   function openNewSchedule(){if(!activeAccounts.length){setToast("Riattiva un conto per creare nuove pianificazioni.");return;}setModal({type:"schedule"});}
   const plansModal = (account) => account ? {type:"investmentPlans",account} : null;
@@ -390,18 +271,18 @@ export default function App() {
   const transactionFormAccounts=modal?.type==="transaction"&&modal.item?.accountId
     ? orderedAccounts.filter((account)=>!account.archivedAt||account.id===modal.item.accountId)
     : activeAccounts;
-  async function transactionSave(item){const account=orderedAccounts.find((row)=>row.id===item.accountId);if(account?.archivedAt&&(!modal?.item?.id||modal?.duplicate)){setToast("Riattiva il conto per creare nuovi movimenti.");return;}try{const transaction={...item,id:item.id||uid("transaction")};if(modal?.schedule){await saveScheduledTransaction(user.uid,transaction,modal.schedule.item,modal.schedule.dueDate);setToast(`Movimento registrato e scadenza del ${dateLabel(modal.schedule.dueDate)} completata.`);}else{await saveTransaction(user.uid,transaction);setToast("Movimento salvato.");}setModal(plansModal(modal?.returnToPlans));}catch{setToast("Impossibile salvare il movimento.");}}
+  async function transactionSave(item){const account=orderedAccounts.find((row)=>row.id===item.accountId);if(account?.archivedAt&&(!modal?.item?.id||modal?.duplicate)){setToast("Riattiva il conto per creare nuovi movimenti.");return;}const transaction={...item,id:item.id||uid("transaction")},schedule=modal?.schedule||null,returnToPlans=modal?.returnToPlans;try{await transactionOperations.saveTransaction(transaction,schedule);setModal(plansModal(returnToPlans));showSuccess(schedule?`Movimento registrato e scadenza del ${dateLabel(schedule.dueDate)} completata.`:"Movimento salvato.");}catch(reason){reportOperationError(reason,"Impossibile salvare il movimento.",()=>transactionSave(transaction),"salvataggio movimento");}}
   const transferPair=(item)=>item?.transferId?transactions.filter((row)=>row.transferId===item.transferId):[item].filter(Boolean);
   function openTransfer(item=null,duplicate=false){if(activeAccounts.length<2){setToast("Riattiva almeno due conti per spostare fondi.");return;}const pair=transferPair(item),outgoing=pair.find((row)=>row.transferSide==="outgoing"),incoming=pair.find((row)=>row.transferSide==="incoming");if(pair.some((row)=>orderedAccounts.some((account)=>account.id===row.accountId&&account.archivedAt))){setToast("Riattiva i conti coinvolti per modificare o ripetere lo spostamento.");return;}setModal({type:"transfer",duplicate,pair:duplicate?[]:pair,initial:{transferId:duplicate?"":item?.transferId||"",sourceAccountId:outgoing?.accountId||activeAccounts[0]?.id||"",destinationAccountId:incoming?.accountId||activeAccounts.find((row)=>row.id!==(outgoing?.accountId||activeAccounts[0]?.id))?.id||"",date:duplicate?today():outgoing?.date||today(),amount:Math.abs(Number(outgoing?.amount)||0),paymentType:outgoing?.paymentType||"",isPosted:outgoing?.isPosted!==false,note:outgoing?.note||""}});}
   function editTransaction(item,duplicate=false){if(item.transferId){openTransfer(item,duplicate);return;}if(isInvestmentTransaction(item)){const account=orderedAccounts.find((row)=>row.id===item.accountId);if(!account){setToast("Il conto di investimento non è più disponibile.");return;}editInvestmentTransaction(account,item,duplicate);return;}const account=orderedAccounts.find((row)=>row.id===item.accountId);if(duplicate&&account?.archivedAt){setToast("Riattiva il conto per duplicare il movimento.");return;}setModal({type:"transaction",item:duplicate?duplicateTransaction(item):item,duplicate});}
-  async function transferSave(item){try{const transferId=item.transferId||uid("transfer");const pair=createAccountTransfer(activeAccounts,{...item,transferId},modal?.pair||[]);await saveAccountTransfer(user.uid,pair);setModal(null);setToast("Fondi spostati.");}catch(reason){setToast(reason.message||"Impossibile spostare i fondi.");}}
-  async function deleteTransaction(item){try{const pair=transferPair(item);await removeTransactions(user.uid,pair.map((row)=>row.id));setModal(null);setToast(pair.length>1?"Spostamento eliminato.":"Movimento eliminato.");}catch{setToast("Impossibile eliminare il movimento.");}}
-  async function scheduleSave(item){try{await saveSchedule(user.uid,{...item,id:item.id||uid("schedule")});setModal(plansModal(modal?.returnToPlans));setToast("Pianificazione salvata.");}catch{setToast("Impossibile salvare la pianificazione.");}}
-  async function completeSchedule(item,dueDate){try{await saveSchedule(user.uid,{...item,completedThrough:dueDate});setModal(null);setToast(`Scadenza del ${dateLabel(dueDate)} completata senza creare un movimento.`);}catch{setToast("Impossibile completare la scadenza.");}}
+  async function transferSave(item){const existingPair=modal?.pair||[],transferId=item.transferId||uid("transfer");try{const pair=createAccountTransfer(activeAccounts,{...item,transferId},existingPair);await transactionOperations.saveTransfer(pair);setModal(null);showSuccess("Fondi spostati.");}catch(reason){reportOperationError(reason,"Impossibile spostare i fondi.",()=>transferSave({...item,transferId}),"salvataggio spostamento");}}
+  async function deleteTransaction(item){const pair=transferPair(item);try{await transactionOperations.removeTransactions(pair);setModal(null);showSuccess(pair.length>1?"Spostamento eliminato.":"Movimento eliminato.");}catch(reason){reportOperationError(reason,"Impossibile eliminare il movimento.",()=>deleteTransaction(item),"eliminazione movimento");}}
+  async function scheduleSave(item){const schedule={...item,id:item.id||uid("schedule")},returnToPlans=modal?.returnToPlans;try{await scheduleOperations.saveSchedule(schedule);setModal(plansModal(returnToPlans));showSuccess("Pianificazione salvata.");}catch(reason){reportOperationError(reason,"Impossibile salvare la pianificazione.",()=>scheduleSave(schedule),"salvataggio pianificazione");}}
+  async function completeSchedule(item,dueDate){try{await scheduleOperations.saveSchedule({...item,completedThrough:dueDate});setModal(null);showSuccess(`Scadenza del ${dateLabel(dueDate)} completata senza creare un movimento.`);}catch(reason){reportOperationError(reason,"Impossibile completare la scadenza.",()=>completeSchedule(item,dueDate),"completamento scadenza");}}
+  async function deleteSchedule(item,returnToPlans=null){try{await scheduleOperations.removeSchedule(item.id);setModal(plansModal(returnToPlans));showSuccess("Pianificazione eliminata.");}catch(reason){reportOperationError(reason,"Impossibile eliminare la pianificazione.",()=>deleteSchedule(item,returnToPlans),"eliminazione pianificazione");}}
   function recordSchedule(item,dueDate,returnToPlans=null){const account=orderedAccounts.find((row)=>row.id===item.accountId);if(!account){setToast("Il conto della pianificazione non è più disponibile.");return;}if(account.archivedAt){setToast("Riattiva il conto per registrare la scadenza.");return;}if(item.scheduleType==="investment"){setModal({type:"investmentTransaction",account,schedule:{item,dueDate},initial:{type:"buy",date:dueDate,amount:Math.abs(Number(item.amount)||0),product:item.product,note:item.note},returnToPlans});return;}setModal({type:"transaction",schedule:{item,dueDate},item:scheduledTransactionDraft(item,dueDate)});}
   function editSchedule(item,returnToPlans=null){const account=orderedAccounts.find((row)=>row.id===item.accountId);if(account?.archivedAt){setToast("Riattiva il conto per modificare la pianificazione.");return;}if(item.scheduleType==="investment"){if(!account){setToast("Il conto di investimento non è più disponibile.");return;}setModal({type:"investmentSchedule",account,item,returnToPlans});return;}setModal({type:"schedule",item});}
   function editInvestmentTransaction(account,item,duplicate=false){if(account.archivedAt&&(duplicate||!item)){setToast("Riattiva il conto per creare nuove operazioni.");return;}setModal({type:"investmentTransaction",account,item:duplicate?null:item,duplicate,initial:investmentTransactionDraft(item,{duplicate})});}
-  async function enableNotifications(){if(typeof Notification==="undefined"){setNotificationPermission("unsupported");return;}const permission=await Notification.requestPermission();setNotificationPermission(permission);if(permission==="granted")setToast("Notifiche di scadenza attivate.");}
   function navigate(next,create=false){setView(next);setMenu(false);if(create)openNewTransaction();}
   const content = view==="dashboard"
     ? <Dashboard accounts={orderedAccounts} transactions={transactions} schedules={activeSchedules} onNavigate={navigate} onTransfer={()=>openTransfer()} onNewSchedule={openNewSchedule} onOpenTransaction={editTransaction}/>
@@ -412,8 +293,8 @@ export default function App() {
         : view==="investments"
           ? <Investments accounts={orderedAccounts} transactions={transactions} valuesHidden={valuesHidden} onNew={()=>setModal({type:"account"})} onNewTransaction={(account)=>editInvestmentTransaction(account,null)} onEditTransaction={editInvestmentTransaction} onDuplicateTransaction={(account,item)=>editInvestmentTransaction(account,item,true)} onDeleteTransaction={(item)=>setModal({type:"confirmTransaction",item,investment:true})} onManageSchedules={(account)=>account.archivedAt?setToast("Riattiva il conto per gestire i PAC."):setModal(plansModal(account))} onEdit={(item)=>setModal({type:"account",item})}/>
           : view==="schedules"
-            ? <><PaymentSchedules accounts={orderedAccounts} activeAccounts={activeAccounts} transactions={transactions} schedules={activeSchedules} valuesHidden={valuesHidden} notificationPermission={notificationPermission} onEnableNotifications={enableNotifications} onNew={openNewSchedule} onEdit={editSchedule} onDelete={(item)=>setModal({type:"confirmSchedule",item})} onComplete={(item,dueDate)=>setModal({type:"confirmScheduleCompletion",item,dueDate})} onRecord={recordSchedule}/>{modal?.type==="confirmScheduleCompletion"&&<Modal title="Segnare la scadenza come eseguita?" onClose={()=>setModal(null)}><p>La scadenza di <strong>{modal.item.name}</strong> del {dateLabel(modal.dueDate)} verrà completata senza creare alcun movimento.</p><div className="modal-actions"><button className="ghost" onClick={()=>setModal(null)}>Annulla</button><button className="primary" onClick={()=>completeSchedule(modal.item,modal.dueDate)}>Segna eseguito</button></div></Modal>}</>
-            : <DataAndBackup uid={user.uid} accounts={orderedAccounts} transactions={transactions} imports={imports} schedules={schedules} notify={setToast} onUpdateBlockChange={setPwaUpdateBlocked}/>;
+            ? <><PaymentSchedules accounts={orderedAccounts} activeAccounts={activeAccounts} transactions={transactions} schedules={activeSchedules} valuesHidden={valuesHidden} notificationPermission={scheduleOperations.notificationPermission} onEnableNotifications={scheduleOperations.enableNotifications} onNew={openNewSchedule} onEdit={editSchedule} onDelete={(item)=>setModal({type:"confirmSchedule",item})} onComplete={(item,dueDate)=>setModal({type:"confirmScheduleCompletion",item,dueDate})} onRecord={recordSchedule}/>{modal?.type==="confirmScheduleCompletion"&&<Modal title="Segnare la scadenza come eseguita?" onClose={()=>setModal(null)}><p>La scadenza di <strong>{modal.item.name}</strong> del {dateLabel(modal.dueDate)} verrà completata senza creare alcun movimento.</p><div className="modal-actions"><button className="ghost" onClick={()=>setModal(null)}>Annulla</button><button className="primary" onClick={()=>completeSchedule(modal.item,modal.dueDate)}>Segna eseguito</button></div></Modal>}</>
+            : <DataAndBackup uid={user.uid} accounts={orderedAccounts} transactions={transactions} imports={imports} schedules={schedules} notify={setToast} onUpdateBlockChange={setPwaUpdateBlocked} onTransactionsImported={upsertTransactions} onRestored={reloadFinance}/>;
   return <PrivacyContext.Provider value={valuesHidden}>
     <div className="app-shell">
       <aside ref={menuRef} className={menu?"open":""} aria-label="Menu principale">
@@ -436,7 +317,9 @@ export default function App() {
       {modal?.type==="investmentSchedule"&&<Modal title={modal.item?"Modifica PAC":"Nuovo PAC"} onClose={closeModal}><InvestmentScheduleForm account={modal.account} initial={modal.item} onSave={scheduleSave} onClose={closeModal}/></Modal>}
       {modal?.type==="confirmTransaction"&&<Modal title={modal.item.transferId?"Eliminare lo spostamento?":"Eliminare il movimento?"} onClose={()=>setModal(null)}><p>{modal.item.transferId?"Saranno eliminati insieme il movimento in uscita e quello in entrata.":"L’operazione non può essere annullata."}</p><div className="modal-actions"><button className="ghost" onClick={()=>setModal(null)}>Annulla</button><button className="danger" onClick={()=>deleteTransaction(modal.item)}>Elimina</button></div></Modal>}
       {modal?.type==="confirmAccount"&&<Modal title="Disabilitare il conto?" onClose={()=>setModal(null)}><p><strong>{modal.item.name}</strong> non sarà più disponibile per nuove operazioni, trasferimenti o pianificazioni. Il saldo e lo storico resteranno conservati; potrai riattivarlo dalla pagina Conti.</p><div className="modal-actions"><button type="button" className="ghost" onClick={()=>setModal(null)}>Annulla</button><button type="button" className="primary" onClick={()=>archiveAccount(modal.item)}>Disabilita conto</button></div></Modal>}
-      {modal?.type==="confirmSchedule"&&<Modal title="Eliminare la pianificazione?" onClose={closeModal}><p>Le scadenze future e il relativo stato di completamento verranno eliminati.</p><div className="modal-actions"><button className="ghost" onClick={closeModal}>Annulla</button><button className="danger" onClick={async()=>{const returnToPlans=modal.returnToPlans;await removeSchedule(user.uid,modal.item.id);setModal(plansModal(returnToPlans));setToast("Pianificazione eliminata.");}}>Elimina</button></div></Modal>}
+      {modal?.type==="confirmSchedule"&&<Modal title="Eliminare la pianificazione?" onClose={closeModal}><p>Le scadenze future e il relativo stato di completamento verranno eliminati.</p><div className="modal-actions"><button className="ghost" onClick={closeModal}>Annulla</button><button className="danger" onClick={()=>deleteSchedule(modal.item,modal.returnToPlans)}>Elimina</button></div></Modal>}
+      <ConnectionStatus online={online}/>
+      <OperationIssue issue={operationIssue} onDismiss={()=>setOperationIssue(null)} onRetry={()=>{const retry=operationIssue?.retry;setOperationIssue(null);retry?.();}}/>
       {toast&&<div className="toast" role="status">{toast}</div>}
       <PwaUpdatePrompt blocked={Boolean(modal)||pwaUpdateBlocked}/>
     </div>

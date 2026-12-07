@@ -108,8 +108,8 @@ service cloud.firestore {
     }
     match /users/{userId}/financeImports/{importId} {
       allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && validImport();
-      allow update, delete: if false;
+      allow create, update: if isOwner(userId) && validImport();
+      allow delete: if isOwner(userId);
     }
     match /users/{userId}/financeSchedules/{scheduleId} {
       allow read: if isOwner(userId);

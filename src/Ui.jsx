@@ -1,0 +1,58 @@
+import { createContext, useContext, useEffect, useRef } from "react";
+import { AlertTriangle, RotateCcw, WalletCards, WifiOff, X } from "lucide-react";
+
+export const PrivacyContext = createContext(false);
+
+export function PrivateValue({ children }) {
+  const hidden = useContext(PrivacyContext);
+  return <span className={`private-value${hidden ? " hidden" : ""}`} aria-label={hidden ? "Valore nascosto" : undefined}>{hidden ? "••••••" : children}</span>;
+}
+
+export function Empty({ children }) {
+  return <div className="empty"><WalletCards size={34}/><p>{children}</p></div>;
+}
+
+export function ConnectionStatus({ online }) {
+  if (online) return null;
+  return <div className="connection-status" role="status"><WifiOff size={18}/><span><strong>Sei offline</strong><small>Le modifiche potrebbero non essere salvate finché la connessione non torna disponibile.</small></span></div>;
+}
+
+export function OperationIssue({ issue, onRetry, onDismiss }) {
+  if (!issue) return null;
+  return <section className={`operation-issue ${issue.kind}`} role="alert" aria-live="assertive">
+    <AlertTriangle size={21}/>
+    <span><strong>{issue.title}</strong><small>{issue.message}</small></span>
+    <div>{issue.retryable && issue.retry && <button type="button" className="ghost" onClick={onRetry}><RotateCcw size={16}/>Riprova</button>}<button type="button" className="icon-button" onClick={onDismiss} aria-label="Chiudi errore"><X size={18}/></button></div>
+  </section>;
+}
+
+export function Modal({ title, onClose, children, wide = false }) {
+  const dialogRef = useRef(null), onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    const dialog = dialogRef.current, previousFocus = document.activeElement;
+    const appShell = dialog.closest(".app-shell");
+    const backgroundElements = appShell ? Array.from(appShell.children).filter((element) => !element.contains(dialog)) : [];
+    const previousBackgroundStates = backgroundElements.map((element) => ({ element, inert: element.hasAttribute("inert"), ariaHidden: element.hasAttribute("aria-hidden") }));
+    backgroundElements.forEach((element) => { element.setAttribute("inert", ""); element.setAttribute("aria-hidden", "true"); });
+    const focusableSelector = 'button:not([disabled]),input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
+    const focusable = () => Array.from(dialog.querySelectorAll(focusableSelector)).filter((element) => !element.closest("[hidden]"));
+    (dialog.querySelector("[autofocus]") || focusable()[0] || dialog).focus();
+    function handleKeyDown(event) {
+      if (event.key === "Escape") { onCloseRef.current(); return; }
+      if (event.key !== "Tab") return;
+      const elements = focusable();
+      if (!elements.length) { event.preventDefault(); dialog.focus(); return; }
+      const first = elements[0], last = elements[elements.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousBackgroundStates.forEach(({ element, inert, ariaHidden }) => { if (!inert) element.removeAttribute("inert"); if (!ariaHidden) element.removeAttribute("aria-hidden"); });
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, []);
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className={`modal${wide ? " modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1}><header><h2 id="modal-title">{title}</h2><button className="icon-button" onClick={onClose} aria-label="Chiudi"><X/></button></header>{children}</section></div>;
+}

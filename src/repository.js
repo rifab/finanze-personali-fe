@@ -1,6 +1,8 @@
-import { collection, deleteDoc, deleteField, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, documentId, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "./firebase.js";
 import { normalizePaymentSchedule } from "./model.js";
+import { restoreFinanceBackup as restoreFinanceBackupTo } from "./backupRepository.js";
+import { financeErrorDetails } from "./financeErrors.js";
 
 const pathFor = (uid, name) => collection(db, "users", uid, name);
 const withId = (snapshot) => snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -13,13 +15,66 @@ const accountIdFor = (name) => {
   return `wallet-account-${hash.toString(36)}`;
 };
 
+export function financeErrorMessage(error, fallback = "Operazione non riuscita.") {
+  return financeErrorDetails(error, fallback).message;
+}
+
 export function observeFinance(uid, onAccounts, onTransactions, onImports, onSchedules, onError) {
-  return [
-    onSnapshot(pathFor(uid, "financeAccounts"), (snapshot) => onAccounts(withId(snapshot)), onError),
-    onSnapshot(pathFor(uid, "financeTransactions"), (snapshot) => onTransactions(withId(snapshot)), onError),
-    onSnapshot(pathFor(uid, "financeImports"), (snapshot) => onImports(withId(snapshot)), onError),
-    onSnapshot(pathFor(uid, "financeSchedules"), (snapshot) => onSchedules(withId(snapshot).map(normalizePaymentSchedule)), onError)
+  const transactionRows = new Map();
+  let stopped = false, historyStarted = false, historyComplete = false;
+  const transactionCollection = pathFor(uid, "financeTransactions");
+  const transactionOrder = [orderBy("date", "desc"), orderBy(documentId(), "desc")];
+  const emitTransactions = () => onTransactions([...transactionRows.values()], { loaded: transactionRows.size, complete: historyComplete });
+  const fail = (error) => { if (!stopped) onError(error); };
+
+  const loadHistory = async (cursor) => {
+    try {
+      let nextCursor = cursor;
+      while (!stopped && nextCursor) {
+        const page = await getDocs(query(transactionCollection, ...transactionOrder, startAfter(nextCursor), limit(400)));
+        page.docs.forEach((item) => transactionRows.set(item.id, { id: item.id, ...item.data() }));
+        if (page.size < 400) {
+          historyComplete = true;
+          emitTransactions();
+          return;
+        }
+        nextCursor = page.docs.at(-1);
+        emitTransactions();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      if (!nextCursor && !stopped) { historyComplete = true; emitTransactions(); }
+    } catch (error) { fail(error); }
+  };
+
+  const liveTransactions = query(transactionCollection, ...transactionOrder, limit(250));
+  const unsubscribeTransactions = onSnapshot(liveTransactions, async (snapshot) => {
+    for (const change of snapshot.docChanges()) {
+      const item = change.doc;
+      if (change.type !== "removed") transactionRows.set(item.id, { id: item.id, ...item.data() });
+      else {
+        try {
+          const current = await getDoc(item.ref);
+          if (current.exists()) transactionRows.set(current.id, { id: current.id, ...current.data() });
+          else transactionRows.delete(item.id);
+        } catch (error) { fail(error); }
+      }
+    }
+    emitTransactions();
+    if (!historyStarted) {
+      historyStarted = true;
+      const cursor = snapshot.docs.at(-1);
+      if (snapshot.size < 250) { historyComplete = true; emitTransactions(); }
+      else loadHistory(cursor);
+    }
+  }, fail);
+
+  const unsubscribers = [
+    onSnapshot(pathFor(uid, "financeAccounts"), (snapshot) => onAccounts(withId(snapshot)), fail),
+    unsubscribeTransactions,
+    onSnapshot(pathFor(uid, "financeImports"), (snapshot) => onImports(withId(snapshot)), fail),
+    onSnapshot(pathFor(uid, "financeSchedules"), (snapshot) => onSchedules(withId(snapshot).map(normalizePaymentSchedule)), fail)
   ];
+  return unsubscribers.map((unsubscribe) => () => { stopped = true; unsubscribe(); });
 }
 
 export function saveAccount(uid, account) {
@@ -133,8 +188,15 @@ export async function importFinanceCsv(uid, fileName, parsed, existingAccounts, 
     fileName: fileName.slice(0, 300), source, rowCount: parsed.transactions.length,
     newCount: rows.length, duplicateCount: parsed.transactions.length - rows.length, createdAt: serverTimestamp()
   });
-  return { imported: rows.length, duplicates: parsed.transactions.length - rows.length, accounts: newAccounts.length };
+  return {
+    imported: rows.length,
+    duplicates: parsed.transactions.length - rows.length,
+    accounts: newAccounts.length,
+    transactions: rows.map(({ accountName: _accountName, ...item }) => item)
+  };
 }
 
 export const importWallet = importFinanceCsv;
+
+export const restoreFinanceBackup = (uid, backup, mode = "merge", progress) => restoreFinanceBackupTo(db, uid, backup, mode, progress);
 

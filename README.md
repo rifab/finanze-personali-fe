@@ -12,9 +12,11 @@ PWA privata per gestire conti, entrate e uscite personali e importare i moviment
 - pianificazione di pagamenti e accrediti singoli o ricorrenti, con importo in euro e avvisi di scadenza;
 - riepilogo mensile e distribuzione delle spese per categoria;
 - importazione CSV Wallet e Trade Republic con anteprima e riconoscimento dei duplicati;
-- esportazione di un backup JSON completo;
+- esportazione e ripristino di un backup JSON completo;
 - autenticazione Firebase Email/Password e archivio separato per utente;
 - interfaccia responsive, tema chiaro e scuro e supporto PWA.
+
+L'applicazione mantiene in ascolto realtime soltanto i 250 movimenti più recenti. All'accesso, lo storico precedente viene caricato progressivamente in pagine da 400 documenti; saldi e riepiloghi vengono mostrati soltanto al termine, così non vengono presentati totali parziali come definitivi.
 
 ## Requisiti
 
@@ -43,6 +45,10 @@ users/{uid}/financeSchedules/{scheduleId}
 ```
 
 I movimenti vengono salvati come documenti separati. Gli importi sono negativi per le uscite e positivi per le entrate.
+
+Le pagine principali sono separate dal coordinamento dell'app: Panoramica, Conti e Dati e backup hanno componenti dedicati, mentre modali, valori oscurabili e stati vuoti condividono i componenti in `src/Ui.jsx`. La sincronizzazione Firestore, le operazioni sui movimenti, le pianificazioni e il ciclo di aggiornamento PWA sono isolati in hook sotto `src/hooks`.
+
+Gli errori Firestore distinguono rete, sessione, permessi, dati non validi e conflitti. Gli errori operativi restano visibili finché non vengono chiusi e, quando l'operazione è ripetibile, offrono `Riprova` senza chiudere il modulo o generare un nuovo identificatore. Un registro tecnico locale conserva soltanto data, codice e contesto dell'errore, senza importi o contenuti finanziari.
 
 L'azione `Sposta fondi` crea atomicamente un'uscita sul conto di origine e un'entrata di pari importo sul conto di destinazione. I due documenti condividono `transferId`; modifica, duplicazione ed eliminazione gestiscono l'intera coppia. È possibile indicare il tipo di pagamento e lasciare l'uscita da contabilizzare: in questo caso l'entrata è subito disponibile, mentre il conto di origine mostra separatamente saldo contabilizzato e saldo previsto. Questi movimenti restano esclusi dai totali complessivi di entrate e uscite.
 
@@ -82,13 +88,22 @@ Ogni build assegna al service worker un identificatore univoco, indipendente dal
 
 In produzione il service worker controlla la disponibilità di una nuova versione all'avvio, al ritorno nell'app e ogni ora. La nuova versione resta in attesa: l'avviso permette di scegliere `Più tardi` oppure `Aggiorna ora`, e impedisce l'aggiornamento mentre sono aperti moduli o anteprime di importazione. La pagina viene ricaricata soltanto dopo la conferma e l'attivazione effettiva del nuovo service worker.
 
+## Backup e ripristino
+
+La pagina `Dati e backup` esporta conti, movimenti, pianificazioni e storico delle importazioni in un unico file JSON. Il formato dichiara separatamente `schemaVersion` e la versione dell'app che ha creato il file; i backup precedenti con `version: 1` restano compatibili. Prima del ripristino il file viene validato integralmente, compresi gli identificatori, i riferimenti ai conti e le coppie dei trasferimenti.
+
+La modalità `Unisci` conserva l'archivio corrente e aggiunge soltanto gli elementi il cui ID non è già presente. Le coppie dei trasferimenti vengono sempre scritte o ignorate insieme; una coppia già presente solo in parte blocca l'unione. La modalità `Sostituisci tutto` scarica automaticamente un backup di sicurezza dell'archivio corrente, quindi ricrea l'archivio dal file selezionato e richiede di digitare esplicitamente `SOSTITUISCI`. Durante il ripristino viene mostrata la fase corrente e la percentuale di avanzamento.
+
 ## Verifiche
 
 ```sh
 npm test
+npm run test:emulator
 npm run build
 git diff --check
 ```
+
+I test Emulator avviano soltanto Firestore locale con il project ID fittizio `finanze-personali-backup-test`; non pubblicano regole né scrivono dati sul progetto Firebase reale.
 
 ## Pubblicazione
 
