@@ -27,7 +27,7 @@ export function LineTrendChart({ title, subtitle, periods, series, valuesHidden,
   return <section className={`panel trend-card${valuesHidden ? " values-hidden" : ""}`}>
     <header><div><h2>{title}</h2><p>{subtitle}</p></div><div className="trend-legend" aria-label="Legenda grafico">{series.map((item, index) => <span key={item.label} style={{ "--series-color": item.color || seriesColors[index] }}>{item.label}</span>)}</div></header>
     <div className="trend-chart-scroll">
-      <svg className="trend-chart" viewBox="0 0 720 255" role="img" aria-label={valuesHidden ? `${title}: valori nascosti` : title}>
+      <svg className="trend-chart" viewBox="0 0 720 255" role="group" aria-label={valuesHidden ? `${title}: valori nascosti` : title}>
         {ticks.map((tick, index) => <g key={index}><line x1={left} x2={right} y1={y(tick)} y2={y(tick)} className="trend-grid-line"/><text x={left - 8} y={y(tick) + 4} textAnchor="end" className="trend-axis-value">{valuesHidden ? "•••" : axisMoney(tick)}</text></g>)}
         {!valuesHidden && series.map((item, seriesIndex) => {
           const color = item.color || seriesColors[seriesIndex];

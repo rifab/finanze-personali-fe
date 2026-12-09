@@ -20,6 +20,11 @@ function stampServiceWorker() {
 export default defineConfig({
   plugins: [react(), stampServiceWorker()],
   define: { __APP_VERSION__: JSON.stringify(packageJson.version) },
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.ui.test.{js,jsx}"],
+    setupFiles: ["./src/testSetup.js"]
+  },
   build: {
     rollupOptions: {
       output: {

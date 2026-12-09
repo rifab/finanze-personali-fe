@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useId, useRef } from "react";
 import { AlertTriangle, RotateCcw, WalletCards, WifiOff, X } from "lucide-react";
 
 export const PrivacyContext = createContext(false);
@@ -28,16 +28,20 @@ export function OperationIssue({ issue, onRetry, onDismiss }) {
 
 export function Modal({ title, onClose, children, wide = false }) {
   const dialogRef = useRef(null), onCloseRef = useRef(onClose);
+  const titleId = useId();
   onCloseRef.current = onClose;
   useEffect(() => {
     const dialog = dialogRef.current, previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const appShell = dialog.closest(".app-shell");
     const backgroundElements = appShell ? Array.from(appShell.children).filter((element) => !element.contains(dialog)) : [];
     const previousBackgroundStates = backgroundElements.map((element) => ({ element, inert: element.hasAttribute("inert"), ariaHidden: element.hasAttribute("aria-hidden") }));
     backgroundElements.forEach((element) => { element.setAttribute("inert", ""); element.setAttribute("aria-hidden", "true"); });
     const focusableSelector = 'button:not([disabled]),input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
     const focusable = () => Array.from(dialog.querySelectorAll(focusableSelector)).filter((element) => !element.closest("[hidden]"));
-    (dialog.querySelector("[autofocus]") || focusable()[0] || dialog).focus();
+    const initialField = dialog.querySelector('[autofocus],form input:not([type="hidden"]):not([disabled]),form select:not([disabled]),form textarea:not([disabled])');
+    (initialField || focusable()[0] || dialog).focus();
     function handleKeyDown(event) {
       if (event.key === "Escape") { onCloseRef.current(); return; }
       if (event.key !== "Tab") return;
@@ -50,9 +54,10 @@ export function Modal({ title, onClose, children, wide = false }) {
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
       previousBackgroundStates.forEach(({ element, inert, ariaHidden }) => { if (!inert) element.removeAttribute("inert"); if (!ariaHidden) element.removeAttribute("aria-hidden"); });
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, []);
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className={`modal${wide ? " modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1}><header><h2 id="modal-title">{title}</h2><button className="icon-button" onClick={onClose} aria-label="Chiudi"><X/></button></header>{children}</section></div>;
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className={`modal${wide ? " modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}><header><h2 id={titleId}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label={`Chiudi: ${title}`}><X aria-hidden="true"/></button></header>{children}</section></div>;
 }

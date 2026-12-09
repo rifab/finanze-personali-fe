@@ -108,3 +108,16 @@ test("rifiuta un trasferimento presente solo in parte durante l’unione", async
   }), "merge"), /presente solo in parte/);
   assert.equal((await getDoc(documentRef(database, "financeTransactions", incoming.id))).exists(), false);
 });
+
+test("scrive progressivamente un archivio grande in più batch", async () => {
+  const database = environment.authenticatedContext(userId).firestore();
+  const accounts = Array.from({ length: 620 }, (_, index) => account(`large-account-${index}`));
+  const progress = [];
+
+  const result = await restoreFinanceBackup(database, userId, backup({ accounts }), "merge", (state) => progress.push(state));
+
+  assert.deepEqual(result, { restored: 620, skipped: 0 });
+  assert.equal(progress.filter((item) => item.phase === "writing" && item.completed > 0).length, 3);
+  assert.equal(progress.at(-1).completed, 620);
+  assert.equal((await getDoc(documentRef(database, "financeAccounts", "large-account-619"))).exists(), true);
+});

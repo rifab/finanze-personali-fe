@@ -4,7 +4,7 @@ import { financeErrorDetails } from "../financeErrors.js";
 
 const emptySync = { loaded: 0, complete: false };
 
-export default function useFinanceData(user, onError) {
+export default function useFinanceData(user, onError, observe = observeFinance) {
   const [accounts, setAccounts] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [imports, setImports] = useState([]);
@@ -34,7 +34,7 @@ export default function useFinanceData(user, onError) {
       return undefined;
     }
     setSchedulesLoaded(false); setTransactionSync(emptySync); setSyncError("");
-    const unsubscribers = observeFinance(
+    const unsubscribers = observe(
       user.uid,
       setAccounts,
       (rows, state) => { setTransactions(rows); setTransactionSync(state); },
@@ -46,7 +46,7 @@ export default function useFinanceData(user, onError) {
       }
     );
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
-  }, [user, reloadKey, reload]);
+  }, [user, reloadKey, reload, observe]);
 
   return { accounts, transactions, imports, schedules, schedulesLoaded, transactionSync, syncError, reload, upsertTransactions, removeLocalTransactions };
 }

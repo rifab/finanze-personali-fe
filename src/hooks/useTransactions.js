@@ -1,23 +1,25 @@
 import { useCallback } from "react";
 import { removeTransactions, saveAccountTransfer, saveScheduledTransaction, saveTransaction } from "../repository.js";
 
-export default function useTransactions(userId, upsertTransactions, removeLocalTransactions) {
+const defaultRepository = { removeTransactions, saveAccountTransfer, saveScheduledTransaction, saveTransaction };
+
+export default function useTransactions(userId, upsertTransactions, removeLocalTransactions, repository = defaultRepository) {
   const save = useCallback(async (transaction, schedule = null) => {
-    if (schedule) await saveScheduledTransaction(userId, transaction, schedule.item, schedule.dueDate);
-    else await saveTransaction(userId, transaction);
+    if (schedule) await repository.saveScheduledTransaction(userId, transaction, schedule.item, schedule.dueDate);
+    else await repository.saveTransaction(userId, transaction);
     upsertTransactions([transaction]);
-  }, [userId, upsertTransactions]);
+  }, [userId, upsertTransactions, repository]);
 
   const saveTransfer = useCallback(async (pair) => {
-    await saveAccountTransfer(userId, pair);
+    await repository.saveAccountTransfer(userId, pair);
     upsertTransactions(pair);
-  }, [userId, upsertTransactions]);
+  }, [userId, upsertTransactions, repository]);
 
   const remove = useCallback(async (pair) => {
     const ids = pair.map((item) => item.id);
-    await removeTransactions(userId, ids);
+    await repository.removeTransactions(userId, ids);
     removeLocalTransactions(ids);
-  }, [userId, removeLocalTransactions]);
+  }, [userId, removeLocalTransactions, repository]);
 
   return { saveTransaction: save, saveTransfer, removeTransactions: remove };
 }

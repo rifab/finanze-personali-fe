@@ -7,9 +7,9 @@ const frequencies = new Set(["none", "daily", "weekly", "monthly", "annual"]);
 const endModes = new Set(["never", "date", "count"]);
 const paymentTypes = new Set(["", "cash", "debit_card", "credit_card", "bank_transfer", "voucher", "mobile_payment", "web_payment"]);
 const importSources = new Set(["wallet-csv", "trade-republic-csv"]);
-export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_SCHEMA_VERSION = 2;
 
-const allowedRootKeys = new Set(["schemaVersion", "version", "appVersion", "exportedAt", "accounts", "transactions", "imports", "schedules"]);
+const allowedRootKeys = new Set(["schemaVersion", "version", "appVersion", "exportedAt", "checksum", "accounts", "transactions", "imports", "schedules"]);
 const allowedAccountKeys = new Set(["id", "name", "type", "currency", "initialBalance", "sortOrder", "isInvestment", "investmentType", "investmentValue", "investmentValueDate", "archivedAt", "createdAt", "updatedAt"]);
 const allowedTransactionKeys = new Set(["id", "accountId", "date", "kind", "amount", "currency", "category", "note", "payee", "labels", "isTransfer", "paymentType", "isPosted", "source", "sourceId", "importId", "transferId", "transferSide", "createdAt", "updatedAt"]);
 const allowedScheduleKeys = new Set(["id", "name", "accountId", "scheduleType", "kind", "amount", "currency", "category", "note", "paymentType", "product", "monthDays", "startDate", "frequency", "recurrenceInterval", "endMode", "endDate", "occurrenceCount", "completedThrough", "createdAt", "updatedAt"]);
@@ -36,6 +36,37 @@ const validDate = (value, { empty = false } = {}) => {
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   return month >= 1 && month <= 12 && day >= 1 && day <= new Date(year, month, 0).getDate();
 };
+
+const canonicalValue = (value) => {
+  if (Array.isArray(value)) return value.map(canonicalValue);
+  if (!isObject(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalValue(value[key])]));
+};
+
+export async function financeBackupChecksum(backup) {
+  const { checksum: _checksum, ...content } = backup;
+  const bytes = new TextEncoder().encode(JSON.stringify(canonicalValue(content)));
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return `sha256:${[...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+}
+
+const migrations = {
+  1: (source) => {
+    const { version: _version, schemaVersion: _schemaVersion, ...content } = source;
+    return { ...content, schemaVersion: 2 };
+  }
+};
+
+function migrateBackup(source, sourceVersion) {
+  let current = source, version = sourceVersion;
+  while (version < BACKUP_SCHEMA_VERSION) {
+    const migrate = migrations[version];
+    if (!migrate) fail(`Non esiste una migrazione per lo schema ${version}.`);
+    current = migrate(current);
+    version += 1;
+  }
+  return current;
+}
 
 function uniqueIds(items, label) {
   const ids = new Set();
@@ -119,13 +150,18 @@ function validateImport(item, index) {
   if (item.newCount + item.duplicateCount !== item.rowCount) fail(`${where}: conteggi incoerenti.`);
 }
 
-export function parseFinanceBackup(text, maximumBytes = 25 * 1024 * 1024) {
+export async function parseFinanceBackup(text, maximumBytes = 25 * 1024 * 1024) {
   if (typeof text !== "string" || new Blob([text]).size > maximumBytes) fail("Il backup supera il limite di 25 MB.");
   let root;
   try { root = JSON.parse(text); } catch { fail("Il file non contiene JSON valido."); }
   if (!isObject(root)) fail("Il backup non ha una struttura valida.");
-  const schemaVersion = root.schemaVersion ?? root.version;
-  if (schemaVersion !== BACKUP_SCHEMA_VERSION || (root.schemaVersion !== undefined && root.version !== undefined && root.schemaVersion !== root.version)) fail("Versione dello schema del backup non supportata.");
+  const sourceSchemaVersion = root.schemaVersion ?? root.version;
+  if (!validInteger(sourceSchemaVersion, 1, BACKUP_SCHEMA_VERSION) || (root.schemaVersion !== undefined && root.version !== undefined && root.schemaVersion !== root.version)) fail("Versione dello schema del backup non supportata.");
+  if (sourceSchemaVersion === BACKUP_SCHEMA_VERSION) {
+    if (!/^sha256:[a-f0-9]{64}$/.test(root.checksum || "")) fail("Checksum del backup assente o non valido.");
+    if (await financeBackupChecksum(root) !== root.checksum) fail("Il checksum del backup non corrisponde: il file potrebbe essere stato modificato o danneggiato.");
+  }
+  root = migrateBackup(root, sourceSchemaVersion);
   assertKeys(root, allowedRootKeys, "Backup");
   if (root.appVersion !== undefined && !validText(root.appVersion, 50, { empty: false })) fail("Versione dell’app del backup non valida.");
   if (root.exportedAt !== undefined && (typeof root.exportedAt !== "string" || Number.isNaN(Date.parse(root.exportedAt)))) fail("Data di esportazione del backup non valida.");
@@ -139,11 +175,11 @@ export function parseFinanceBackup(text, maximumBytes = 25 * 1024 * 1024) {
   validateTransferPairs(root.transactions);
   root.imports.forEach(validateImport);
   const schedules = root.schedules.map((item, index) => validateSchedule(item, index, accountIds));
-  return { schemaVersion: BACKUP_SCHEMA_VERSION, appVersion: typeof root.appVersion === "string" ? root.appVersion : "", exportedAt: typeof root.exportedAt === "string" ? root.exportedAt : "", accounts: root.accounts, transactions: root.transactions, imports: root.imports, schedules };
+  return { schemaVersion: BACKUP_SCHEMA_VERSION, sourceSchemaVersion, checksum: root.checksum || "", checksumVerified: sourceSchemaVersion === BACKUP_SCHEMA_VERSION, appVersion: typeof root.appVersion === "string" ? root.appVersion : "", exportedAt: typeof root.exportedAt === "string" ? root.exportedAt : "", accounts: root.accounts, transactions: root.transactions, imports: root.imports, schedules };
 }
 
-export function createFinanceBackup({ accounts, transactions, imports, schedules }, appVersion = "") {
-  return {
+export async function createFinanceBackup({ accounts, transactions, imports, schedules }, appVersion = "") {
+  const backup = {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     ...(appVersion ? { appVersion } : {}),
     exportedAt: new Date().toISOString(),
@@ -152,6 +188,7 @@ export function createFinanceBackup({ accounts, transactions, imports, schedules
     imports,
     schedules
   };
+  return { ...backup, checksum: await financeBackupChecksum(backup) };
 }
 
 export function backupPreview(backup, current) {

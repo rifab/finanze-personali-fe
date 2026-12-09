@@ -5,5 +5,7 @@ dist
 .firebase
 firebase-debug.log
 firestore-debug.log
+playwright-report
+test-results
 *.local
 

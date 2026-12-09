@@ -7,6 +7,8 @@ const restoreKeys = {
   financeSchedules: "schedules",
   financeImports: "imports"
 };
+const RESTORE_BATCH_SIZE = 250;
+const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const pathFor = (database, uid, name) => collection(database, "users", uid, name);
 const restoredTimestamp = (value) => value && typeof value.seconds === "number"
@@ -36,13 +38,15 @@ async function commitRestoreGroups(database, groups, phase, progress, state) {
     const committed = size;
     await batch.commit();
     state.completed += committed;
-    progress?.({ phase, completed: state.completed, total: state.total });
+    state.batch += 1;
+    progress?.({ phase, completed: state.completed, total: state.total, batch: state.batch, batches: state.batches });
     batch = writeBatch(database);
     size = 0;
+    await yieldToBrowser();
   };
   for (const group of groups) {
-    if (group.length > 400) throw new Error("Un gruppo collegato supera il limite consentito per il ripristino.");
-    if (size && size + group.length > 400) await commit();
+    if (group.length > RESTORE_BATCH_SIZE) throw new Error("Un gruppo collegato supera il limite consentito per il ripristino.");
+    if (size && size + group.length > RESTORE_BATCH_SIZE) await commit();
     group.forEach((operation) => operation(batch));
     size += group.length;
   }
@@ -110,8 +114,11 @@ export async function restoreFinanceBackup(database, uid, backup, mode = "merge"
 
   const state = {
     completed: 0,
-    total: writeGroups.reduce((sum, group) => sum + group.length, 0) + deletionGroups.reduce((sum, group) => sum + group.length, 0)
+    total: writeGroups.reduce((sum, group) => sum + group.length, 0) + deletionGroups.reduce((sum, group) => sum + group.length, 0),
+    batch: 0,
+    batches: 0
   };
+  state.batches = Math.ceil(state.total / RESTORE_BATCH_SIZE);
   progress?.({ phase: "writing", completed: 0, total: state.total });
   await commitRestoreGroups(database, writeGroups, "writing", progress, state);
   await commitRestoreGroups(database, deletionGroups, "deleting", progress, state);

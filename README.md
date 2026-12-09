@@ -46,7 +46,9 @@ users/{uid}/financeSchedules/{scheduleId}
 
 I movimenti vengono salvati come documenti separati. Gli importi sono negativi per le uscite e positivi per le entrate.
 
-Le pagine principali sono separate dal coordinamento dell'app: Panoramica, Conti e Dati e backup hanno componenti dedicati, mentre modali, valori oscurabili e stati vuoti condividono i componenti in `src/Ui.jsx`. La sincronizzazione Firestore, le operazioni sui movimenti, le pianificazioni e il ciclo di aggiornamento PWA sono isolati in hook sotto `src/hooks`.
+Le pagine principali sono separate dal coordinamento dell'app: Panoramica, Movimenti, Conti e Dati e backup hanno componenti dedicati. I moduli finanziari sono raccolti in `src/FinanceForms.jsx`, il rendering dei popup in `src/AppModals.jsx`, mentre valori oscurabili e stati condivisi restano in `src/Ui.jsx`. La sincronizzazione Firestore, le operazioni sui movimenti, le pianificazioni e il ciclo di aggiornamento PWA sono isolati in hook sotto `src/hooks`.
+
+I backup correnti usano lo schema 2 con checksum SHA-256. I file dello schema 1 vengono migrati in memoria durante la lettura; i file dello schema corrente con checksum non corrispondente vengono rifiutati. Il ripristino scrive progressivamente batch da 250 operazioni, conservando nello stesso batch le coppie di trasferimento.
 
 Gli errori Firestore distinguono rete, sessione, permessi, dati non validi e conflitti. Gli errori operativi restano visibili finché non vengono chiusi e, quando l'operazione è ripetibile, offrono `Riprova` senza chiudere il modulo o generare un nuovo identificatore. Un registro tecnico locale conserva soltanto data, codice e contesto dell'errore, senza importi o contenuti finanziari.
 
@@ -90,7 +92,7 @@ In produzione il service worker controlla la disponibilità di una nuova version
 
 ## Backup e ripristino
 
-La pagina `Dati e backup` esporta conti, movimenti, pianificazioni e storico delle importazioni in un unico file JSON. Il formato dichiara separatamente `schemaVersion` e la versione dell'app che ha creato il file; i backup precedenti con `version: 1` restano compatibili. Prima del ripristino il file viene validato integralmente, compresi gli identificatori, i riferimenti ai conti e le coppie dei trasferimenti.
+La pagina `Dati e backup` esporta conti, movimenti, pianificazioni e storico delle importazioni in un unico file JSON. Il formato dichiara separatamente `schemaVersion` e la versione dell'app che ha creato il file; lo schema 2 include un checksum SHA-256 e i backup precedenti con schema o `version: 1` vengono migrati in memoria. Prima del ripristino vengono verificati integrità e contenuto, compresi identificatori, riferimenti ai conti e coppie dei trasferimenti.
 
 La modalità `Unisci` conserva l'archivio corrente e aggiunge soltanto gli elementi il cui ID non è già presente. Le coppie dei trasferimenti vengono sempre scritte o ignorate insieme; una coppia già presente solo in parte blocca l'unione. La modalità `Sostituisci tutto` scarica automaticamente un backup di sicurezza dell'archivio corrente, quindi ricrea l'archivio dal file selezionato e richiede di digitare esplicitamente `SOSTITUISCI`. Durante il ripristino viene mostrata la fase corrente e la percentuale di avanzamento.
 
@@ -99,11 +101,12 @@ La modalità `Unisci` conserva l'archivio corrente e aggiunge soltanto gli eleme
 ```sh
 npm test
 npm run test:emulator
+npm run test:e2e
 npm run build
 git diff --check
 ```
 
-I test Emulator avviano soltanto Firestore locale con il project ID fittizio `finanze-personali-backup-test`; non pubblicano regole né scrivono dati sul progetto Firebase reale.
+I test Emulator avviano soltanto Firestore locale con il project ID fittizio `finanze-personali-backup-test`; non pubblicano regole né scrivono dati sul progetto Firebase reale. Gli end-to-end usano Chrome e una configurazione Vite isolata con autenticazione e repository in memoria: coprono accesso, movimenti, trasferimenti, retry, pianificazioni, backup, focus, controlli WCAG e viewport mobile senza accedere a Firebase.
 
 ## Pubblicazione
 
