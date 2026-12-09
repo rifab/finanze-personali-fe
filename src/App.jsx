@@ -57,7 +57,13 @@ function TransactionTable({ items, accounts, actions }) {
         </span>
         <span role="cell" className="movement-table-description">
           <strong>{item.payee || item.category}</strong>
-          <small>{item.category} · {names.get(item.accountId) || "Conto rimosso"}{item.paymentType ? ` · ${paymentTypeLabel(item.paymentType)}` : ""}{item.isTransfer ? " · Trasferimento" : ""}{item.isPosted === false ? " · Da contabilizzare" : ""}</small>
+          <small className="movement-metadata">
+            <span><b>Categoria:</b> {item.category}</span>
+            <span><b>Conto:</b> {names.get(item.accountId) || "Conto rimosso"}</span>
+            {item.paymentType && <span><b>Pagamento:</b> {paymentTypeLabel(item.paymentType)}</span>}
+            {item.isTransfer && <span><b>Operazione:</b> Trasferimento</span>}
+            {item.isPosted === false && <span><b>Stato:</b> Da contabilizzare</span>}
+          </small>
           {item.note && <small className="movement-note">{item.note}</small>}
         </span>
         <strong role="cell" className={item.kind}><PrivateValue>{money(item.amount)}</PrivateValue></strong>
