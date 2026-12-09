@@ -21,10 +21,15 @@ export function financeErrorMessage(error, fallback = "Operazione non riuscita."
 
 export function observeFinance(uid, onAccounts, onTransactions, onImports, onSchedules, onError) {
   const transactionRows = new Map();
-  let stopped = false, historyStarted = false, historyComplete = false;
+  let stopped = false, historyStarted = false, historyReady = false, historyComplete = false, historyFromCache = false;
   const transactionCollection = pathFor(uid, "financeTransactions");
   const transactionOrder = [orderBy("date", "desc"), orderBy(documentId(), "desc")];
-  const emitTransactions = () => onTransactions([...transactionRows.values()], { loaded: transactionRows.size, complete: historyComplete });
+  const emitTransactions = () => onTransactions([...transactionRows.values()], {
+    loaded: transactionRows.size,
+    ready: historyReady,
+    complete: historyComplete,
+    fromCache: historyFromCache
+  });
   const fail = (error) => { if (!stopped) onError(error); };
 
   const loadHistory = async (cursor) => {
@@ -47,7 +52,9 @@ export function observeFinance(uid, onAccounts, onTransactions, onImports, onSch
   };
 
   const liveTransactions = query(transactionCollection, ...transactionOrder, limit(250));
-  const unsubscribeTransactions = onSnapshot(liveTransactions, async (snapshot) => {
+  const unsubscribeTransactions = onSnapshot(liveTransactions, { includeMetadataChanges: true }, async (snapshot) => {
+    historyReady = true;
+    historyFromCache = snapshot.metadata.fromCache;
     for (const change of snapshot.docChanges()) {
       const item = change.doc;
       if (change.type !== "removed") transactionRows.set(item.id, { id: item.id, ...item.data() });
@@ -60,7 +67,7 @@ export function observeFinance(uid, onAccounts, onTransactions, onImports, onSch
       }
     }
     emitTransactions();
-    if (!historyStarted) {
+    if (!historyStarted && !snapshot.metadata.fromCache) {
       historyStarted = true;
       const cursor = snapshot.docs.at(-1);
       if (snapshot.size < 250) { historyComplete = true; emitTransactions(); }

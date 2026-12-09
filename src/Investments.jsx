@@ -31,6 +31,7 @@ import {
   today,
 } from "./model.js";
 import { LineTrendChart } from "./TrendCharts.jsx";
+import { ArchiveSyncPlaceholder } from "./Ui.jsx";
 
 const investmentEndModeLabels = {
   never: "Senza data di fine",
@@ -529,7 +530,7 @@ function InvestmentDetail({ account, transactions, valuesHidden, onBack, onEdit,
   );
 }
 
-export default function Investments({ accounts, transactions, valuesHidden, onNew, onEdit, onNewTransaction, onEditTransaction, onDuplicateTransaction, onDeleteTransaction, onManageSchedules }) {
+export default function Investments({ accounts, transactions, valuesHidden, historyComplete = true, onNew, onEdit, onNewTransaction, onEditTransaction, onDuplicateTransaction, onDeleteTransaction, onManageSchedules }) {
   const rows = accounts.filter((account) => account.isInvestment);
   const summary = investmentSummary(accounts, transactions);
   const capitalPeriods = investmentCapitalPeriods(rows.map((account) => account.id), transactions, today().slice(0, 7));
@@ -568,7 +569,9 @@ export default function Investments({ accounts, transactions, valuesHidden, onNe
         <button className="primary" onClick={onNew}><Landmark size={18} />Nuovo conto</button>
       </header>
 
-      {rows.length ? (
+      {!historyComplete && rows.length ? <section className="panel"><ArchiveSyncPlaceholder>Calcolo del capitale investito e delle operazioni storiche in corso…</ArchiveSyncPlaceholder></section> : null}
+
+      {historyComplete && rows.length ? (
         <>
           <section className="investment-summary">
             <article className="panel">
@@ -623,14 +626,14 @@ export default function Investments({ accounts, transactions, valuesHidden, onNe
             emptyMessage="Nessuna operazione disponibile per ricostruire il capitale investito."
           />
         </>
-      ) : (
+      ) : !rows.length ? (
         <section className="panel investment-empty">
           <BriefcaseBusiness size={42} />
           <h2>Nessun conto di investimento</h2>
           <p>Crea o modifica un conto e attiva “Contiene anche investimenti”.</p>
           <button className="primary" onClick={onNew}><Landmark size={18} />Configura un conto</button>
         </section>
-      )}
+      ) : null}
     </>
   );
 }

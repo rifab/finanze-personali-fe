@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef } from "react";
-import { AlertTriangle, RotateCcw, WalletCards, WifiOff, X } from "lucide-react";
+import { AlertTriangle, Coins, RotateCcw, WalletCards, WifiOff, X } from "lucide-react";
 
 export const PrivacyContext = createContext(false);
 
@@ -10,6 +10,14 @@ export function PrivateValue({ children }) {
 
 export function Empty({ children }) {
   return <div className="empty"><WalletCards size={34}/><p>{children}</p></div>;
+}
+
+export function ArchiveSyncStatus({ fromCache = false }) {
+  return <div className="archive-sync-status" role="status" aria-live="polite"><div className="money-loader compact" aria-hidden="true"><Coins/><span>€</span><span>€</span><span>€</span></div><span><strong>Aggiornamento dello storico</strong><small>{fromCache ? "Puoi già consultare i dati salvati; i totali saranno mostrati appena verificati online." : "Puoi già usare l’app; saldi, totali e grafici saranno mostrati appena completi."}</small></span></div>;
+}
+
+export function ArchiveSyncPlaceholder({ children = "Calcolo dei valori in corso…" }) {
+  return <div className="archive-sync-placeholder" role="status"><div className="money-loader compact" aria-hidden="true"><Coins/><span>€</span><span>€</span><span>€</span></div><p>{children}</p></div>;
 }
 
 export function ConnectionStatus({ online }) {

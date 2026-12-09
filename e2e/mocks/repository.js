@@ -9,7 +9,7 @@ const observers = new Set();
 
 const emit = () => observers.forEach((callbacks) => {
   callbacks.accounts([...accounts]);
-  callbacks.transactions([...transactions], { loaded: transactions.length, complete: true });
+  callbacks.transactions([...transactions], { loaded: transactions.length, ready: true, complete: true, fromCache: false });
   callbacks.imports([...imports]);
   callbacks.schedules([...schedules]);
 });

@@ -12,7 +12,7 @@ import Investments from "./Investments.jsx";
 import PaymentSchedules from "./PaymentSchedules.jsx";
 import PwaUpdatePrompt from "./PwaUpdatePrompt.jsx";
 import Transactions from "./Transactions.jsx";
-import { ConnectionStatus, OperationIssue, PrivacyContext } from "./Ui.jsx";
+import { ArchiveSyncStatus, ConnectionStatus, OperationIssue, PrivacyContext } from "./Ui.jsx";
 import { financeErrorDetails, recordFinanceError } from "./financeErrors.js";
 import useFinanceData from "./hooks/useFinanceData.js";
 import useOnlineStatus from "./hooks/useOnlineStatus.js";
@@ -43,7 +43,7 @@ export default function App() {
     setOperationIssue({ ...details, retry: details.retryable ? retry : null });
   }, []);
   const finance = useFinanceData(user, reportOperationError);
-  const { accounts, transactions, imports, schedules, schedulesLoaded, transactionSync, syncError, reload: reloadFinance, upsertTransactions, removeLocalTransactions } = finance;
+  const { accounts, transactions, imports, schedules, schedulesLoaded, transactionSync, financeReady, archiveReady, syncError, reload: reloadFinance, upsertTransactions, removeLocalTransactions } = finance;
   const transactionOperations = useTransactions(user?.uid, upsertTransactions, removeLocalTransactions);
   const online = useOnlineStatus(() => { setOperationIssue((current) => current?.kind === "network" ? null : current); setToast("Connessione ripristinata. Sincronizzazione in corso."); reloadFinance(); });
   const menuRef = useRef(null);
@@ -79,7 +79,7 @@ export default function App() {
 
   if (user === undefined) return <><div className="loading">Caricamento…</div><PwaUpdatePrompt/></>;
   if (!user) return <><Login/><PwaUpdatePrompt/></>;
-  if (!transactionSync.complete) return <><main className="loading history-loading"><div><div className="money-loader" aria-hidden="true"><Coins/><span>€</span><span>€</span><span>€</span></div><h1>Caricamento archivio</h1><p>Preparazione del patrimonio…</p>{syncError && <><div className="notice error" role="alert">{syncError}</div><button className="primary" onClick={reloadFinance}>Riprova</button></>}</div></main><ConnectionStatus online={online}/><PwaUpdatePrompt/></>;
+  if (!financeReady) return <><main className="loading history-loading"><div><div className="money-loader" aria-hidden="true"><Coins/><span>€</span><span>€</span><span>€</span></div><h1>Caricamento archivio</h1><p>Preparazione dei dati più recenti…</p>{syncError && <><div className="notice error" role="alert">{syncError}</div><button className="primary" onClick={reloadFinance}>Riprova</button></>}</div></main><ConnectionStatus online={online}/><PwaUpdatePrompt/></>;
 
   const showSuccess = (message) => { setOperationIssue(null); setToast(message); };
   async function accountSave(item) {
@@ -183,16 +183,16 @@ export default function App() {
   function navigate(next, create = false) { setView(next); setMenu(false); if (create) openNewTransaction(); }
 
   const content = view === "dashboard"
-    ? <Dashboard accounts={orderedAccounts} transactions={transactions} schedules={activeSchedules} onNavigate={navigate} onTransfer={() => openTransfer()} onNewSchedule={openNewSchedule} onOpenTransaction={editTransaction}/>
+    ? <Dashboard accounts={orderedAccounts} transactions={transactions} schedules={activeSchedules} historyComplete={transactionSync.complete} onNavigate={navigate} onTransfer={() => openTransfer()} onNewSchedule={openNewSchedule} onOpenTransaction={editTransaction}/>
     : view === "transactions"
-      ? <Transactions accounts={orderedAccounts} transactions={transactions} openNew={openNewTransaction} openTransfer={() => openTransfer()} onEdit={editTransaction} onRemove={(item) => setModal({ type: "confirmTransaction", item })}/>
+      ? <Transactions accounts={orderedAccounts} transactions={transactions} historyComplete={transactionSync.complete} openNew={openNewTransaction} openTransfer={() => openTransfer()} onEdit={editTransaction} onRemove={(item) => setModal({ type: "confirmTransaction", item })}/>
       : view === "accounts"
-        ? <Accounts accounts={activeAccounts} archivedAccounts={archivedAccounts} transactions={transactions} schedules={schedules} onNew={() => setModal({ type: "account" })} onEdit={(item) => setModal({ type: "account", item })} onArchive={(item) => setModal({ type: "confirmAccount", item })} onRestore={restoreAccount} onMove={moveAccount} reordering={accountsOrdering}/>
+        ? <Accounts accounts={activeAccounts} archivedAccounts={archivedAccounts} transactions={transactions} schedules={schedules} historyComplete={transactionSync.complete} onNew={() => setModal({ type: "account" })} onEdit={(item) => setModal({ type: "account", item })} onArchive={(item) => setModal({ type: "confirmAccount", item })} onRestore={restoreAccount} onMove={moveAccount} reordering={accountsOrdering}/>
         : view === "investments"
-          ? <Investments accounts={orderedAccounts} transactions={transactions} valuesHidden={valuesHidden} onNew={() => setModal({ type: "account" })} onNewTransaction={(account) => editInvestmentTransaction(account, null)} onEditTransaction={editInvestmentTransaction} onDuplicateTransaction={(account, item) => editInvestmentTransaction(account, item, true)} onDeleteTransaction={(item) => setModal({ type: "confirmTransaction", item, investment: true })} onManageSchedules={(account) => account.archivedAt ? setToast("Riattiva il conto per gestire i PAC.") : setModal(plansModal(account))} onEdit={(item) => setModal({ type: "account", item })}/>
+          ? <Investments accounts={orderedAccounts} transactions={transactions} valuesHidden={valuesHidden} historyComplete={transactionSync.complete} onNew={() => setModal({ type: "account" })} onNewTransaction={(account) => editInvestmentTransaction(account, null)} onEditTransaction={editInvestmentTransaction} onDuplicateTransaction={(account, item) => editInvestmentTransaction(account, item, true)} onDeleteTransaction={(item) => setModal({ type: "confirmTransaction", item, investment: true })} onManageSchedules={(account) => account.archivedAt ? setToast("Riattiva il conto per gestire i PAC.") : setModal(plansModal(account))} onEdit={(item) => setModal({ type: "account", item })}/>
           : view === "schedules"
             ? <PaymentSchedules accounts={orderedAccounts} activeAccounts={activeAccounts} transactions={transactions} schedules={activeSchedules} valuesHidden={valuesHidden} notificationPermission={scheduleOperations.notificationPermission} onEnableNotifications={scheduleOperations.enableNotifications} onNew={openNewSchedule} onEdit={editSchedule} onDelete={(item) => setModal({ type: "confirmSchedule", item })} onComplete={(item, dueDate) => setModal({ type: "confirmScheduleCompletion", item, dueDate })} onRecord={recordSchedule}/>
-            : <DataAndBackup uid={user.uid} accounts={orderedAccounts} transactions={transactions} imports={imports} schedules={schedules} notify={setToast} onUpdateBlockChange={setPwaUpdateBlocked} onTransactionsImported={upsertTransactions} onRestored={reloadFinance}/>;
+            : <DataAndBackup uid={user.uid} accounts={orderedAccounts} transactions={transactions} imports={imports} schedules={schedules} archiveComplete={archiveReady} notify={setToast} onUpdateBlockChange={setPwaUpdateBlocked} onTransactionsImported={upsertTransactions} onRestored={reloadFinance}/>;
 
   return <PrivacyContext.Provider value={valuesHidden}>
     <div className="app-shell">
@@ -203,7 +203,7 @@ export default function App() {
         <div className="sidebar-bottom"><button onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun/> : <Moon/>}Tema {theme === "dark" ? "chiaro" : "scuro"}</button><div className="profile"><span>{user.email?.[0]?.toUpperCase()}</span><div><strong>{user.email?.split("@")[0]}</strong><small>{user.email}</small></div><button type="button" title="Esci" aria-label="Esci dall'account" onClick={logout}><LogOut/></button></div><small>Finanze personali · v{__APP_VERSION__}</small></div>
       </aside>
       {menu && <div className="mobile-overlay" onClick={() => setMenu(false)}/>}
-      <div className="workspace"><header className="topbar"><strong>{nav.find(([id]) => id === view)?.[1]}</strong><div className="topbar-actions"><button className="privacy-button" onClick={() => setValuesHidden((current) => !current)} aria-label={valuesHidden ? "Mostra valori" : "Oscura valori"} aria-pressed={valuesHidden}>{valuesHidden ? <Eye aria-hidden="true"/> : <EyeOff aria-hidden="true"/>}</button><CircleDollarSign aria-hidden="true"/></div></header><main id="contenuto-principale" tabIndex={-1}>{content}</main></div>
+      <div className="workspace"><header className="topbar"><strong>{nav.find(([id]) => id === view)?.[1]}</strong><div className="topbar-actions"><button className="privacy-button" onClick={() => setValuesHidden((current) => !current)} aria-label={valuesHidden ? "Mostra valori" : "Oscura valori"} aria-pressed={valuesHidden}>{valuesHidden ? <Eye aria-hidden="true"/> : <EyeOff aria-hidden="true"/>}</button><CircleDollarSign aria-hidden="true"/></div></header>{!transactionSync.complete && <ArchiveSyncStatus fromCache={transactionSync.fromCache}/>}<main id="contenuto-principale" tabIndex={-1}>{content}</main></div>
       <nav className="mobile-bottom-nav" aria-label="Navigazione principale">{nav.slice(0, 4).map(([id, label, Icon]) => <button key={id} className={view === id ? "active" : ""} aria-label={label} aria-current={view === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={21}/><span>{label}</span>{id === "schedules" && scheduledDue > 0 && <b className="nav-badge">{Math.min(scheduledDue, 99)}</b>}</button>)}<button className={menu || !nav.slice(0, 4).some(([id]) => id === view) ? "active" : ""} aria-label="Apri altro" aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={21}/><span>Altro</span></button></nav>
       <AppModals modal={modal} setModal={setModal} closeModal={closeModal} activeAccounts={activeAccounts} activeSchedules={activeSchedules} transactionFormAccounts={transactionFormAccounts} transactions={transactions} valuesHidden={valuesHidden} onSaveAccount={accountSave} onSaveTransaction={transactionSave} onSaveTransfer={transferSave} onSaveSchedule={scheduleSave} onArchiveAccount={archiveAccount} onDeleteTransaction={deleteTransaction} onDeleteSchedule={deleteSchedule} onCompleteSchedule={completeSchedule} onEditSchedule={editSchedule} onRecordSchedule={recordSchedule}/>
       <ConnectionStatus online={online}/>

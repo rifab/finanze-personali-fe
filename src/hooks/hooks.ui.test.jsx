@@ -66,9 +66,21 @@ describe("useFinanceData", () => {
     });
     const { result } = renderHook(() => useFinanceData(user, onError, observe));
 
-    act(() => callbacks.transactions([{ id: "m1" }], { loaded: 1, complete: true }));
+    act(() => {
+      callbacks.accounts([{ id: "c1" }]);
+      callbacks.imports([]);
+      callbacks.schedules([]);
+      callbacks.transactions([{ id: "m1" }], { loaded: 1, ready: true, complete: false, fromCache: true });
+    });
     expect(result.current.transactions).toEqual([{ id: "m1" }]);
+    expect(result.current.financeReady).toBe(true);
+    expect(result.current.transactionSync.complete).toBe(false);
+    expect(result.current.transactionSync.fromCache).toBe(true);
+    expect(result.current.archiveReady).toBe(false);
+
+    act(() => callbacks.transactions([{ id: "m1" }, { id: "m0" }], { loaded: 2, ready: true, complete: true, fromCache: false }));
     expect(result.current.transactionSync.complete).toBe(true);
+    expect(result.current.archiveReady).toBe(true);
 
     const timeout = { code: "firestore/deadline-exceeded" };
     act(() => callbacks.error(timeout));

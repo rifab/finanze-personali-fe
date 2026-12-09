@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { observeFinance } from "../repository.js";
 import { financeErrorDetails } from "../financeErrors.js";
 
-const emptySync = { loaded: 0, complete: false };
+const emptySync = { loaded: 0, ready: false, complete: false, fromCache: false };
 
 export default function useFinanceData(user, onError, observe = observeFinance) {
   const [accounts, setAccounts] = useState([]);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [transactions, setTransactions] = useState([]);
   const [imports, setImports] = useState([]);
+  const [importsLoaded, setImportsLoaded] = useState(false);
   const [schedules, setSchedules] = useState([]);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [transactionSync, setTransactionSync] = useState(emptySync);
@@ -30,15 +32,15 @@ export default function useFinanceData(user, onError, observe = observeFinance) 
   useEffect(() => {
     if (!user) {
       setAccounts([]); setTransactions([]); setImports([]); setSchedules([]);
-      setSchedulesLoaded(false); setTransactionSync(emptySync); setSyncError("");
+      setAccountsLoaded(false); setImportsLoaded(false); setSchedulesLoaded(false); setTransactionSync(emptySync); setSyncError("");
       return undefined;
     }
-    setSchedulesLoaded(false); setTransactionSync(emptySync); setSyncError("");
+    setAccountsLoaded(false); setImportsLoaded(false); setSchedulesLoaded(false); setTransactionSync(emptySync); setSyncError("");
     const unsubscribers = observe(
       user.uid,
-      setAccounts,
+      (rows) => { setAccounts(rows); setAccountsLoaded(true); },
       (rows, state) => { setTransactions(rows); setTransactionSync(state); },
-      setImports,
+      (rows) => { setImports(rows); setImportsLoaded(true); },
       (rows) => { setSchedules(rows); setSchedulesLoaded(true); },
       (reason) => {
         setSyncError(financeErrorDetails(reason, "Sincronizzazione non riuscita.").message);
@@ -48,5 +50,7 @@ export default function useFinanceData(user, onError, observe = observeFinance) 
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [user, reloadKey, reload, observe]);
 
-  return { accounts, transactions, imports, schedules, schedulesLoaded, transactionSync, syncError, reload, upsertTransactions, removeLocalTransactions };
+  const financeReady = accountsLoaded && schedulesLoaded && transactionSync.ready;
+  const archiveReady = accountsLoaded && importsLoaded && schedulesLoaded && transactionSync.complete;
+  return { accounts, transactions, imports, schedules, schedulesLoaded, transactionSync, financeReady, archiveReady, syncError, reload, upsertTransactions, removeLocalTransactions };
 }
