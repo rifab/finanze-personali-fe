@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef } from "react";
-import { AlertTriangle, Coins, RotateCcw, WalletCards, WifiOff, X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Coins, RotateCcw, WalletCards, WifiOff, X } from "lucide-react";
 
 export const PrivacyContext = createContext(false);
 
@@ -18,6 +18,20 @@ export function ArchiveSyncStatus({ fromCache = false }) {
 
 export function ArchiveSyncPlaceholder({ children = "Calcolo dei valori in corso…" }) {
   return <div className="archive-sync-placeholder" role="status"><div className="money-loader compact" aria-hidden="true"><Coins/><span>€</span><span>€</span><span>€</span></div><p>{children}</p></div>;
+}
+
+export function TablePagination({ currentPage, pageCount, onPageChange, className, context = "" }) {
+  const label = (action) => context ? `${action} di ${context}` : action;
+  const firstPage = currentPage === 1, lastPage = currentPage === pageCount;
+  return <footer className={className}>
+    <span>Pagina {currentPage} di {pageCount}</span>
+    <div>
+      <button type="button" disabled={firstPage} onClick={() => onPageChange(1)} aria-label={label("Prima pagina")}><ChevronsLeft size={18}/></button>
+      <button type="button" disabled={firstPage} onClick={() => onPageChange(currentPage - 1)} aria-label={label("Pagina precedente")}><ChevronLeft size={18}/></button>
+      <button type="button" disabled={lastPage} onClick={() => onPageChange(currentPage + 1)} aria-label={label("Pagina successiva")}><ChevronRight size={18}/></button>
+      <button type="button" disabled={lastPage} onClick={() => onPageChange(pageCount)} aria-label={label("Ultima pagina")}><ChevronsRight size={18}/></button>
+    </div>
+  </footer>;
 }
 
 export function ConnectionStatus({ online }) {

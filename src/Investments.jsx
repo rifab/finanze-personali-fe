@@ -4,8 +4,6 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Landmark,
   Pencil,
@@ -31,7 +29,7 @@ import {
   today,
 } from "./model.js";
 import { LineTrendChart } from "./TrendCharts.jsx";
-import { ArchiveSyncPlaceholder } from "./Ui.jsx";
+import { ArchiveSyncPlaceholder, TablePagination } from "./Ui.jsx";
 
 const investmentEndModeLabels = {
   never: "Senza data di fine",
@@ -364,25 +362,13 @@ function InvestmentOperations({ account, transactions, valuesHidden, onEdit, onD
               })}
             </div>
           </div>
-          <footer className="investment-pagination">
-            <span>Pagina {currentPage} di {pageCount}</span>
-            <div>
-              <button
-                disabled={currentPage === 1}
-                onClick={() => setPage(currentPage - 1)}
-                aria-label={`Pagina precedente di ${account.name}`}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                disabled={currentPage === pageCount}
-                onClick={() => setPage(currentPage + 1)}
-                aria-label={`Pagina successiva di ${account.name}`}
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          </footer>
+          <TablePagination
+            className="investment-pagination"
+            currentPage={currentPage}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            context={account.name}
+          />
         </>
       ) : (
         <p className="investment-history-empty">
