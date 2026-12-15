@@ -4,6 +4,7 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   ChevronDown,
+  ChevronRight,
   Copy,
   Landmark,
   Pencil,
