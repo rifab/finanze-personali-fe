@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Coins, RotateCcw, WalletCards, WifiOff, X } from "lucide-react";
 
 export const PrivacyContext = createContext(false);
@@ -65,6 +65,7 @@ export function Modal({ title, onClose, children, wide = false }) {
     const initialField = dialog.querySelector('[autofocus],form input:not([type="hidden"]):not([disabled]),form select:not([disabled]),form textarea:not([disabled])');
     (initialField || focusable()[0] || dialog).focus();
     function handleKeyDown(event) {
+      if (dialog.closest("[inert]")) return;
       if (event.key === "Escape") { onCloseRef.current(); return; }
       if (event.key !== "Tab") return;
       const elements = focusable();
@@ -82,4 +83,28 @@ export function Modal({ title, onClose, children, wide = false }) {
     };
   }, []);
   return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className={`modal${wide ? " modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}><header><h2 id={titleId}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label={`Chiudi: ${title}`}><X aria-hidden="true"/></button></header>{children}</section></div>;
+}
+
+export function EditableModal({ title, onClose, children, wide = false }) {
+  const [dirty, setDirty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const requestClose = () => dirty ? setConfirmClose(true) : onClose();
+  const markDirtyFromChoice = (event) => {
+    if (event.target.closest("button[aria-pressed]")) setDirty(true);
+  };
+
+  return <>
+    <Modal title={title} onClose={requestClose} wide={wide}>
+      <div className="editable-modal-content" onInput={() => setDirty(true)} onChange={() => setDirty(true)} onClick={markDirtyFromChoice}>
+        {typeof children === "function" ? children(requestClose) : children}
+      </div>
+    </Modal>
+    {confirmClose && <Modal title="Scartare le modifiche?" onClose={() => setConfirmClose(false)}>
+      <p>Le modifiche non salvate andranno perse.</p>
+      <div className="modal-actions">
+        <button type="button" className="ghost" onClick={() => setConfirmClose(false)}>Continua a modificare</button>
+        <button type="button" className="danger" onClick={onClose}>Scarta modifiche</button>
+      </div>
+    </Modal>}
+  </>;
 }

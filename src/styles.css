@@ -140,3 +140,8 @@ input[type=date],input[type=month]{min-height:44px;color-scheme:inherit}
 @media(pointer:coarse){button,.app-shell aside nav button{min-height:44px}.row-actions button,.movement-table-actions button{min-width:44px;min-height:44px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
 @media(forced-colors:active){.primary,.danger,.panel,.modal,input,select,textarea{border:1px solid CanvasText}.private-value.hidden{forced-color-adjust:none}}
+
+/* Azioni tabellari: tre target accessibili senza sovrapposizioni con gli importi. */
+@media(min-width:751px){.movement-table-head,.movement-table-row{grid-template-columns:120px 100px minmax(0,1fr) 150px 150px}.investment-table-head,.investment-table-row{grid-template-columns:120px 110px minmax(0,1fr) 150px 150px}}
+.movement-table-actions,.investment-table-actions{min-width:0;gap:.25rem}
+.movement-table-actions .icon-button,.investment-table-actions .icon-button{flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0}

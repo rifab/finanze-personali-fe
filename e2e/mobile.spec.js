@@ -22,6 +22,8 @@ test("moduli, date native e safe area restano nella viewport mobile", async ({ p
   expect(metrics.dateWidth).toBeGreaterThan(0);
 
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Scartare le modifiche?" })).toBeVisible();
+  await page.getByRole("button", { name: "Scarta modifiche" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".mobile-bottom-nav")).toBeVisible();
 });
